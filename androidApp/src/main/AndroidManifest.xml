@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -12,6 +13,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:name=".SticklyApplication"
         android:allowBackup="true"
+        android:backupAgent=".receiver.RestoreAgent"
+        android:fullBackupOnly="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/full_backup_content"
         android:enableOnBackInvokedCallback="true"
@@ -57,5 +60,16 @@
                 <action android:name="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Эти инициализаторы выполнялись бы до каждого приёмника и задерживали возврат уведомления.
+             Без EmojiCompat эмодзи рисует система. Остаётся лёгкий ProfileInstaller: он ускоряет запуск. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
+            <meta-data android:name="androidx.lifecycle.ProcessLifecycleInitializer" tools:node="remove" />
+        </provider>
     </application>
 </manifest>

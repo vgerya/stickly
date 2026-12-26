@@ -7,10 +7,18 @@ import android.content.Context
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import com.stickly.app.R
+import com.stickly.core.data.RecurrenceCodec
+import com.stickly.core.engine.PinnedState
+import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.shade.PinnedItem
 import com.stickly.ui.DeepLink
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toJavaLocalDateTime
 
 /** Внешний вид уведомлений и канал. */
@@ -41,7 +49,7 @@ class ReminderNotifications(private val context: Context) {
 
     /** Меняется, только когда меняется видимое содержимое или то, на что действуют кнопки. */
     fun contentKey(item: PinnedItem): String = with(item.reminder) {
-        "$title|$notes|$color|$allDay|${item.occurrence}|${item.eventAt}|${item.dueCount}|${Intents.tokenOf(this)}"
+        "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}"
     }
 
     fun build(item: PinnedItem, alert: Boolean): Notification {
@@ -49,18 +57,19 @@ class ReminderNotifications(private val context: Context) {
         val title = reminder.title.ifBlank { context.getString(R.string.notification_fallback_title) }
         val line = subtitle(item)
         val notes = reminder.notes.trim()
+        val content = pack(item)
         return base(alert)
             .setContentTitle(title)
             .setContentText(if (notes.isEmpty()) line else "$line · ${notes.replace('\n', ' ')}")
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (notes.isEmpty()) line else "$line\n$notes"))
             .setColor(reminder.color.argb())
-            .setWhen(item.eventAt.toEpochMilliseconds())
+            .setWhen(item.state.eventAt.toEpochMilliseconds())
             .setShowWhen(!reminder.allDay)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             // Своя группа у каждого: иначе система сворачивает четыре и больше в одну строку.
             .setGroup("stickly.reminder.${reminder.id}")
             .setContentIntent(Intents.activity(context, DeepLink.Open(reminder.id)))
-            .setDeleteIntent(Intents.broadcast(context, Intents.DISMISSED, reminder))
+            .setDeleteIntent(Intents.broadcast(context, Intents.DISMISSED, reminder, content))
             .addAction(0, context.getString(R.string.action_done), Intents.broadcast(context, Intents.DONE, reminder))
             .addAction(
                 0, context.getString(R.string.action_plus_hour),
@@ -71,7 +80,7 @@ class ReminderNotifications(private val context: Context) {
                 0, context.getString(R.string.action_snooze),
                 Intents.activity(context, DeepLink.Snooze(reminder.id)),
             )
-            .addExtras(key(contentKey(item)))
+            .addExtras(key(contentKey(item)).apply { putBundle(EXTRA_REMINDER, content) })
             .build()
     }
 
@@ -103,20 +112,68 @@ class ReminderNotifications(private val context: Context) {
         )
 
     private fun subtitle(item: PinnedItem): String {
-        val at = item.occurrence.toJavaLocalDateTime()
+        val at = item.state.occurrence.toJavaLocalDateTime()
         // Дата абсолютная: «сегодня» в висящем уведомлении назавтра стало бы ложью.
         val time = if (item.reminder.allDay) {
             context.getString(R.string.notification_all_day, DATE.format(at))
         } else {
             DATE_TIME.format(at)
         }
-        val missed = item.dueCount - 1
+        val missed = item.state.missed
         return if (missed > 0) "$time · ${context.getString(R.string.notification_missed, missed)}" else time
     }
 
     private fun key(value: String) = Bundle().apply { putString(EXTRA_KEY, value) }
 
+    /** Полный слепок в самом уведомлении: по нему висящее вернётся, даже если погибла база. */
+    private fun pack(item: PinnedItem) = Bundle().apply {
+        val r = item.reminder
+        putLong("id", r.id)
+        putString("title", r.title)
+        putString("notes", r.notes.take(MAX_NOTES))
+        putString("color", r.color.name)
+        putString("startDate", r.startDate.toString())
+        putString("time", r.time.toString())
+        putBoolean("allDay", r.allDay)
+        putInt("leadMinutes", r.leadMinutes)
+        putString("recurrence", r.recurrence?.let(RecurrenceCodec::encode))
+        putString("next", r.next.toString())
+        putString("snoozedUntil", r.snoozedUntil?.toString())
+        putLong("createdAt", r.createdAt.toEpochMilliseconds())
+        putString("occurrence", item.state.occurrence.toString())
+        putInt("missed", item.state.missed)
+        putString("eventAt", item.state.eventAt.toString())
+        putString("pinnedAt", item.state.pinnedAt.toString())
+    }
+
+    fun unpack(notification: Notification): PinnedItem? = unpack(notification.extras.getBundle(EXTRA_REMINDER))
+
+    fun unpack(content: Bundle?): PinnedItem? = if (content == null) null else runCatching {
+        fun text(key: String) = content.getString(key)!!
+        val occurrence = LocalDateTime.parse(text("occurrence"))
+        PinnedItem(
+            Reminder(
+                id = content.getLong("id"),
+                title = text("title"),
+                notes = text("notes"),
+                color = ReminderColor.valueOf(text("color")),
+                startDate = LocalDate.parse(text("startDate")),
+                time = LocalTime.parse(text("time")),
+                allDay = content.getBoolean("allDay"),
+                leadMinutes = content.getInt("leadMinutes"),
+                recurrence = RecurrenceCodec.decode(content.getString("recurrence")),
+                next = LocalDateTime.parse(text("next")),
+                snoozedUntil = content.getString("snoozedUntil")?.let(Instant::parse),
+                heldThrough = occurrence,
+                createdAt = Instant.fromEpochMilliseconds(content.getLong("createdAt")),
+            ),
+            PinnedState(occurrence, content.getInt("missed"), Instant.parse(text("eventAt")), Instant.parse(text("pinnedAt"))),
+        )
+    }.getOrNull()
+
     companion object {
+        private const val EXTRA_REMINDER = "com.stickly.app.reminder"
+        private const val MAX_NOTES = 10_000
         const val CHANNEL = "reminders"
         const val EXTRA_KEY = "com.stickly.app.content"
         private val RU: Locale = Locale.forLanguageTag("ru")

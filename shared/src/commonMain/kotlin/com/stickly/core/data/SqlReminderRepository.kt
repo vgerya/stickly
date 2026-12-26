@@ -12,6 +12,10 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -22,26 +26,31 @@ import kotlinx.datetime.toLocalDateTime
 
 internal const val DATABASE_NAME = "stickly.db"
 
-/** Хранилище поверх готового драйвера (см. createDatabaseDriver каждой платформы). Один экземпляр на процесс. */
+/** Хранилище поверх готового драйвера. Приложению нужна фабрика его платформы: она ещё и бережёт файл базы. */
 fun createReminderRepository(
     driver: SqlDriver,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
-): ReminderRepository = SqlReminderRepository(SticklyDb(driver), dispatcher)
+): ReminderRepository = createReminderRepository(driver, dispatcher, StorageGuard.None)
+
+internal fun createReminderRepository(
+    driver: SqlDriver, dispatcher: CoroutineDispatcher, guard: StorageGuard,
+): ReminderRepository = SqlReminderRepository(SticklyDb(driver), dispatcher, guard)
 
 internal class SqlReminderRepository(
     db: SticklyDb,
     private val dispatcher: CoroutineDispatcher,
+    private val guard: StorageGuard,
 ) : ReminderRepository {
     private val q = db.reminderQueries
 
-    override fun observeAll(): Flow<List<Reminder>> = q.selectAll(::toReminder).asFlow().mapToList(dispatcher)
+    override fun observeAll(): Flow<List<Reminder>> = q.selectAll(::toReminder).asFlow().mapToList(dispatcher).retryAfterRecovery()
 
-    override fun observeHistory(): Flow<List<Completion>> = q.selectHistory(::toCompletion).asFlow().mapToList(dispatcher)
+    override fun observeHistory(): Flow<List<Completion>> = q.selectHistory(::toCompletion).asFlow().mapToList(dispatcher).retryAfterRecovery()
 
-    override suspend fun getAll(): List<Reminder> = withContext(dispatcher) { q.selectAll(::toReminder).executeAsList() }
+    override suspend fun getAll(): List<Reminder> = read { q.selectAll(::toReminder).executeAsList() }
 
     override suspend fun get(id: Long): Reminder? =
-        withContext(dispatcher) { q.selectById(id, ::toReminder).executeAsOneOrNull() }
+        read { q.selectById(id, ::toReminder).executeAsOneOrNull() }
 
     override suspend fun save(reminder: Reminder): Long = transaction {
         when {
@@ -69,7 +78,7 @@ internal class SqlReminderRepository(
     }
 
     override suspend fun completionGroup(groupId: Long): List<Completion> =
-        withContext(dispatcher) { q.selectGroup(groupId, ::toCompletion).executeAsList() }
+        read { q.selectGroup(groupId, ::toCompletion).executeAsList() }
 
     override suspend fun hold(marks: Map<Long, LocalDateTime>) = transaction {
         marks.forEach { (id, through) -> q.hold(through.toLocalSeconds(), id) }
@@ -99,6 +108,36 @@ internal class SqlReminderRepository(
             deleted.history.forEach { insert(it, it.id) }
         }
         missing
+    }
+
+    override val recovery: StateFlow<StorageRecovery?> get() = guard.recovery
+
+    override suspend fun acknowledgeRecovery() = withContext(dispatcher) { guard.acknowledge() }
+
+    override suspend fun needsSalvage(): Boolean = read {
+        q.exists(0).executeAsOne() // повреждение обнаружится при первом обращении к файлу
+        guard.needsSalvage
+    }
+
+    override suspend fun salvage(hanging: List<Reminder>) {
+        transaction { hanging.filterNot { q.exists(it.id).executeAsOne() }.forEach { insert(it, it.id) } }
+        withContext(dispatcher) { guard.salvaged() }
+    }
+
+    /** Чтение безопасно повторить, если за это время повреждённую базу подменили. Записи повторяет ReminderService. */
+    private suspend fun <T> read(body: () -> T): T = withContext(dispatcher) {
+        val before = guard.generation
+        try {
+            body()
+        } catch (e: Exception) {
+            if (guard.generation == before) throw e
+            body()
+        }
+    }
+
+    private fun <T> Flow<T>.retryAfterRecovery(): Flow<T> = flow {
+        var seen = guard.generation
+        emitAll(retryWhen { _, _ -> (guard.generation != seen).also { seen = guard.generation } })
     }
 
     private suspend fun <T> transaction(body: () -> T): T =
