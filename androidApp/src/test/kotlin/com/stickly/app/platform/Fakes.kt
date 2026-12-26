@@ -40,7 +40,7 @@ class FlakyRepository(private val real: ReminderRepository) : ReminderRepository
 /** Приложение на настоящих движке и SQLite; подменены только часы и пояс. */
 class TestApp : SticklyApplication() {
     override val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    val repository by lazy { FlakyRepository(createReminderRepository(this)) }
+    val repository by lazy { FlakyRepository(createReminderRepository(this, Dispatchers.Unconfined)) }
     val clock = FakeClock()
 
     fun stored(id: Long): Reminder? = runBlocking { repository.get(id) }

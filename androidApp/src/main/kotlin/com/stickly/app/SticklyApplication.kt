@@ -10,6 +10,7 @@ import com.stickly.core.data.ReminderRepository
 import com.stickly.core.data.createReminderRepository
 import com.stickly.core.engine.ReminderService
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,8 +54,13 @@ open class SticklyApplication : Application() {
     }
 
     /** Назначить страховочную сверку. Не зависит от графа: сработает, даже если не открылась база. */
-    fun watch() {
-        runCatching { WakeScheduler(this).watch(Clock.System.now()) }
+    fun watch() = arm { watch(it) }
+
+    /** То же, но почти сразу: на случай, если процесс убьют посреди обработки. */
+    fun retrySoon() = arm { retrySoon(it) }
+
+    private fun arm(block: WakeScheduler.(Instant) -> Unit) {
+        runCatching { WakeScheduler(this).block(Clock.System.now()) }
             .onFailure { Log.e(TAG, "Не удалось назначить повтор", it) }
     }
 

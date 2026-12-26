@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.stickly.app.receiver.SystemEventReceiver
@@ -265,9 +266,22 @@ class ShadeTest {
 
     @Test fun `когда ничего не висит, сверка редкая и не мешает основному будильнику`() {
         put(reminder(1, LocalDateTime(2026, 3, 10, 13, 0)))
-        assertEquals((app.clock.now + 12.hours).toEpochMilliseconds(), safety().triggerAtMs)
+        // Срок через час, страховка — сразу после него.
+        assertEquals((app.clock.now + 1.hours + 2.minutes).toEpochMilliseconds(), safety().triggerAtMs)
         assertEquals(1, wakes().size)
         assertNotEquals(wakes().single().operation, safety().operation)
+        put(reminder(1, LocalDateTime(2026, 3, 15, 13, 0)))
+        assertEquals((app.clock.now + 12.hours).toEpochMilliseconds(), safety().triggerAtMs)
+    }
+
+    @Test fun `процесс убили посреди обработки — сверка повторится через две минуты и с запасом времени`() {
+        put(reminder(1))
+        app.retrySoon() // приёмник делает это до любой работы
+        assertTrue(safety().triggerAtMs <= System.currentTimeMillis() + 2.minutes.inWholeMilliseconds)
+        // Срочному broadcast система даёт 10 секунд вместе с холодным стартом: страховка не должна быть срочной.
+        assertEquals(0, shadowOf(safety().operation).savedIntent.flags and Intent.FLAG_RECEIVER_FOREGROUND)
+        safety().operation!!.fire()
+        assertEquals((app.clock.now + 15.minutes).toEpochMilliseconds(), safety().triggerAtMs)
     }
 
     @Test fun `сбой базы не снимает висящее ни в одном приёмнике`() {
@@ -343,5 +357,32 @@ class ShadeTest {
         shade(1)!!.button(0).fire()
         assertNull(shade(1))
         assertEquals(LocalDateTime(2026, 3, 12, 12, 0), app.stored(1)!!.next)
+    }
+
+    @Test fun `смахнутое возвращается ещё до обращения к базе`() {
+        put(daily(1))
+        advance(1.days)
+        fireWake()
+        val before = shade(1)!!
+        val intent = shadowOf(before.deleteIntent).savedIntent
+        manager.cancelAll()
+        AndroidReminderPlatform.repostDismissed(app, intent)
+        val quick = assertNotNull(shade(1))
+        assertFalse(quick.rings())
+        assertEquals(
+            before.extras.getString(ReminderNotifications.EXTRA_KEY), quick.extras.getString(ReminderNotifications.EXTRA_KEY),
+        )
+        quick.button(0).fire()
+        assertNull(shade(1))
+        assertEquals(LocalDateTime(2026, 3, 12, 12, 0), app.stored(1)!!.next)
+    }
+
+    @Test fun `до приёмников не запускается ничего тяжёлого`() {
+        val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA)
+        val providers = info.providers.orEmpty().associate { it.name.substringAfterLast('.') to it.metaData }
+        assertEquals(setOf("AndroidContextProvider", "InitializationProvider"), providers.keys)
+        assertEquals(
+            setOf("androidx.profileinstaller.ProfileInstallerInitializer"), providers["InitializationProvider"]!!.keySet().toSet(),
+        )
     }
 }

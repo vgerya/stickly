@@ -13,6 +13,7 @@ import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.stickly.db.SticklyDb
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,9 +25,9 @@ import kotlinx.coroutines.launch
  * Готовое хранилище приложения. БД в device-protected storage: доступна сразу после перезагрузки, ещё до первой
  * разблокировки (Direct Boot). Один экземпляр на процесс.
  */
-fun createReminderRepository(context: Context): ReminderRepository {
+fun createReminderRepository(context: Context, dispatcher: CoroutineDispatcher = Dispatchers.IO): ReminderRepository {
     val vault = DatabaseVault(context)
-    return createReminderRepository(DeviceDriver(context, vault), Dispatchers.IO, vault)
+    return createReminderRepository(DeviceDriver(context, vault), dispatcher, vault)
 }
 
 /**

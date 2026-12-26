@@ -2,6 +2,7 @@ package com.stickly.app.platform
 
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import com.stickly.core.engine.ReminderPlatform
 import com.stickly.core.model.Reminder
@@ -36,7 +37,7 @@ class AndroidReminderPlatform(
     }
 
     override suspend fun hanging(): List<Reminder> = withContext(dispatcher) {
-        manager.activeNotifications.mapNotNull { notifications.unpack(it.notification) }
+        manager.activeNotifications.mapNotNull { notifications.unpack(it.notification)?.reminder }
     }
 
     override fun syncFailed(cause: Exception) {
@@ -110,6 +111,18 @@ class AndroidReminderPlatform(
     }
 
     companion object {
+        /**
+         * Вернуть только что смахнутое сразу, по слепку из самого уведомления: без базы, корутин и графа.
+         * Если слепок успел устареть, это исправит обычная сверка, которая идёт следом.
+         */
+        fun repostDismissed(context: Context, intent: Intent) {
+            val notifications = ReminderNotifications(context)
+            val item = notifications.unpack(Intents.content(intent)) ?: return
+            if (!notifications.canPost()) return
+            context.getSystemService(NotificationManager::class.java)
+                .notify(tagOf(item.reminder.id), NOTIFICATION_ID, notifications.build(item, alert = false))
+        }
+
         private const val TAG = "Stickly"
         /** Различает тег: он строится из Long без потерь, в отличие от Int-идентификатора. */
         const val NOTIFICATION_ID = 1
