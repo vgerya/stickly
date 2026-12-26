@@ -4,4 +4,6 @@
         <item name="android:colorBackground">@color/window_background</item>
     </style>
     <style name="Theme.Stickly" parent="Theme.Stickly.Base" />
+    <!-- Активность-посредник виджета: без окна, поэтому на экране ничего не мелькает. -->
+    <style name="Theme.Stickly.WidgetClick" parent="@android:style/Theme.NoDisplay" />
 </resources>

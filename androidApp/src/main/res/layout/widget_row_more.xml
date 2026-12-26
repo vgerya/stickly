@@ -1,0 +1,9 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:foreground="@drawable/widget_ripple_row"
+    android:gravity="center"
+    android:textColor="@color/widget_text_muted"
+    android:textSize="14sp"
+    android:textStyle="bold" />
