@@ -1,0 +1,155 @@
+package com.stickly.core.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.db.SqlDriver
+import com.stickly.core.model.Completion
+import com.stickly.core.model.DeletedReminder
+import com.stickly.core.model.Reminder
+import com.stickly.core.model.ReminderColor
+import com.stickly.db.SticklyDb
+import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+
+internal const val DATABASE_NAME = "stickly.db"
+
+/** Хранилище поверх готового драйвера (см. createDatabaseDriver каждой платформы). Один экземпляр на процесс. */
+fun createReminderRepository(
+    driver: SqlDriver,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+): ReminderRepository = SqlReminderRepository(SticklyDb(driver), dispatcher)
+
+internal class SqlReminderRepository(
+    db: SticklyDb,
+    private val dispatcher: CoroutineDispatcher,
+) : ReminderRepository {
+    private val q = db.reminderQueries
+
+    override fun observeAll(): Flow<List<Reminder>> = q.selectAll(::toReminder).asFlow().mapToList(dispatcher)
+
+    override fun observeHistory(): Flow<List<Completion>> = q.selectHistory(::toCompletion).asFlow().mapToList(dispatcher)
+
+    override suspend fun getAll(): List<Reminder> = withContext(dispatcher) { q.selectAll(::toReminder).executeAsList() }
+
+    override suspend fun get(id: Long): Reminder? =
+        withContext(dispatcher) { q.selectById(id, ::toReminder).executeAsOneOrNull() }
+
+    override suspend fun save(reminder: Reminder): Long = transaction {
+        when {
+            reminder.id == 0L -> {
+                insert(reminder, null)
+                q.lastInsertId().executeAsOne()
+            }
+            q.exists(reminder.id).executeAsOne() -> reminder.id.also { update(reminder) }
+            else -> reminder.id.also { insert(reminder, it) }
+        }
+    }
+
+    override suspend fun apply(reminder: Reminder, completion: Completion?): Long? = transaction {
+        if (!q.exists(reminder.id).executeAsOne()) return@transaction null
+        update(reminder)
+        completion?.let {
+            insert(it.copy(reminderId = reminder.id), null)
+            q.lastInsertId().executeAsOne()
+        }
+    }
+
+    override suspend fun restore(reminder: Reminder, completionId: Long): Boolean = transaction {
+        val exists = q.completionExists(completionId, reminder.id).executeAsOne()
+        if (exists) {
+            q.deleteCompletion(completionId)
+            update(reminder)
+        }
+        exists
+    }
+
+    override suspend fun delete(id: Long): DeletedReminder? = transaction {
+        q.selectById(id, ::toReminder).executeAsOneOrNull()?.let { reminder ->
+            val history = q.selectHistoryOf(id, ::toCompletion).executeAsList()
+            q.deleteReminder(id)
+            DeletedReminder(reminder, history)
+        }
+    }
+
+    override suspend fun restoreDeleted(deleted: DeletedReminder): Boolean = transaction {
+        val missing = !q.exists(deleted.reminder.id).executeAsOne()
+        if (missing) {
+            insert(deleted.reminder, deleted.reminder.id)
+            deleted.history.forEach { insert(it, it.id) }
+        }
+        missing
+    }
+
+    private suspend fun <T> transaction(body: () -> T): T =
+        withContext(dispatcher) { q.transactionWithResult { body() } }
+
+    private fun insert(r: Reminder, id: Long?) {
+        q.insertReminder(
+            id, r.title, r.notes, r.color.name, r.startDate.toEpochDays(), r.time.toSecondOfDay().toLong(),
+            r.allDay.toLong(), r.leadMinutes.toLong(), r.recurrence?.let(RecurrenceCodec::encode),
+            r.next?.toLocalSeconds(), r.snoozedUntil?.toEpochMilliseconds(), r.createdAt.toEpochMilliseconds(),
+        )
+    }
+
+    private fun update(r: Reminder) {
+        q.updateReminder(
+            title = r.title, notes = r.notes, color = r.color.name, start_date = r.startDate.toEpochDays(),
+            time_of_day = r.time.toSecondOfDay().toLong(), all_day = r.allDay.toLong(),
+            lead_minutes = r.leadMinutes.toLong(), recurrence = r.recurrence?.let(RecurrenceCodec::encode),
+            next_at = r.next?.toLocalSeconds(), snoozed_until = r.snoozedUntil?.toEpochMilliseconds(),
+            created_at = r.createdAt.toEpochMilliseconds(), id = r.id,
+        )
+    }
+
+    private fun insert(c: Completion, id: Long?) {
+        q.insertCompletion(
+            id, c.reminderId, c.occurrence.toLocalSeconds(), c.completedAt.toEpochMilliseconds(),
+            c.skipped.toLong(), c.snoozedUntil?.toEpochMilliseconds(),
+        )
+    }
+}
+
+private fun Boolean.toLong() = if (this) 1L else 0L
+
+/** Местные дата-время как число; UTC здесь лишь способ счёта, без смысла пояса. */
+private fun LocalDateTime.toLocalSeconds(): Long = toInstant(TimeZone.UTC).epochSeconds
+
+private fun localDateTime(seconds: Long): LocalDateTime = Instant.fromEpochSeconds(seconds).toLocalDateTime(TimeZone.UTC)
+
+private fun toReminder(
+    id: Long, title: String, notes: String, color: String, startDate: Long, timeOfDay: Long, allDay: Long,
+    leadMinutes: Long, recurrence: String?, nextAt: Long?, snoozedUntil: Long?, createdAt: Long,
+) = Reminder(
+    id = id,
+    title = title,
+    notes = notes,
+    color = ReminderColor.entries.firstOrNull { it.name == color } ?: ReminderColor.CORAL,
+    startDate = LocalDate.fromEpochDays(startDate),
+    time = LocalTime.fromSecondOfDay(timeOfDay.toInt()),
+    allDay = allDay != 0L,
+    leadMinutes = leadMinutes.toInt(),
+    recurrence = RecurrenceCodec.decode(recurrence),
+    next = nextAt?.let(::localDateTime),
+    snoozedUntil = snoozedUntil?.let(Instant::fromEpochMilliseconds),
+    createdAt = Instant.fromEpochMilliseconds(createdAt),
+)
+
+private fun toCompletion(
+    id: Long, reminderId: Long, occurrenceAt: Long, completedAt: Long, skipped: Long, snoozedUntil: Long?,
+) = Completion(
+    id = id,
+    reminderId = reminderId,
+    occurrence = localDateTime(occurrenceAt),
+    completedAt = Instant.fromEpochMilliseconds(completedAt),
+    skipped = skipped != 0L,
+    snoozedUntil = snoozedUntil?.let(Instant::fromEpochMilliseconds),
+)
