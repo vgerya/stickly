@@ -1,4 +1,73 @@
+-- Местные дата и время хранятся числами без пояса:
+-- start_date — дни от 1970-01-01, time_of_day — секунды от полуночи,
+-- next_at и occurrence_at — секунды от 1970-01-01T00:00 по местным часам.
+-- snoozed_until, completed_at, created_at — настоящие моменты, миллисекунды UTC.
 CREATE TABLE reminder (
   id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL
+  title TEXT NOT NULL,
+  notes TEXT NOT NULL,
+  color TEXT NOT NULL,
+  start_date INTEGER NOT NULL,
+  time_of_day INTEGER NOT NULL,
+  all_day INTEGER NOT NULL,
+  lead_minutes INTEGER NOT NULL,
+  recurrence TEXT,
+  next_at INTEGER,
+  snoozed_until INTEGER,
+  created_at INTEGER NOT NULL
 );
+
+CREATE TABLE completion (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  reminder_id INTEGER NOT NULL REFERENCES reminder(id) ON DELETE CASCADE,
+  occurrence_at INTEGER NOT NULL,
+  completed_at INTEGER NOT NULL,
+  skipped INTEGER NOT NULL,
+  snoozed_until INTEGER
+);
+
+CREATE INDEX reminder_next ON reminder(next_at);
+CREATE INDEX completion_reminder ON completion(reminder_id);
+CREATE INDEX completion_completed ON completion(completed_at);
+
+selectAll:
+SELECT * FROM reminder ORDER BY next_at IS NULL, next_at, id;
+
+selectById:
+SELECT * FROM reminder WHERE id = ?;
+
+exists:
+SELECT EXISTS(SELECT 1 FROM reminder WHERE id = ?);
+
+insertReminder:
+INSERT INTO reminder(id, title, notes, color, start_date, time_of_day, all_day, lead_minutes, recurrence, next_at, snoozed_until, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateReminder:
+UPDATE reminder SET
+  title = :title, notes = :notes, color = :color, start_date = :start_date, time_of_day = :time_of_day,
+  all_day = :all_day, lead_minutes = :lead_minutes, recurrence = :recurrence, next_at = :next_at,
+  snoozed_until = :snoozed_until, created_at = :created_at
+WHERE id = :id;
+
+deleteReminder:
+DELETE FROM reminder WHERE id = ?;
+
+selectHistory:
+SELECT * FROM completion ORDER BY completed_at DESC, id DESC;
+
+selectHistoryOf:
+SELECT * FROM completion WHERE reminder_id = ? ORDER BY id;
+
+completionExists:
+SELECT EXISTS(SELECT 1 FROM completion WHERE id = ? AND reminder_id = ?);
+
+insertCompletion:
+INSERT INTO completion(id, reminder_id, occurrence_at, completed_at, skipped, snoozed_until)
+VALUES (?, ?, ?, ?, ?, ?);
+
+deleteCompletion:
+DELETE FROM completion WHERE id = ?;
+
+lastInsertId:
+SELECT last_insert_rowid();

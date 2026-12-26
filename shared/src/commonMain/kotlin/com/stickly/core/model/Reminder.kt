@@ -40,4 +40,9 @@ data class Completion(
     val completedAt: Instant,
     /** true — пропущено, false — выполнено. */
     val skipped: Boolean = false,
+    /** До какого момента повторение было отложено, когда его закрыли, — чтобы «Отменить» вернуло и это. */
+    val snoozedUntil: Instant? = null,
 )
+
+/** Снимок удалённого напоминания вместе с историей — для «Отменить». */
+data class DeletedReminder(val reminder: Reminder, val history: List<Completion>)
