@@ -49,7 +49,7 @@ class ReminderNotifications(private val context: Context) {
 
     /** Меняется, только когда меняется видимое содержимое или то, на что действуют кнопки. */
     fun contentKey(item: PinnedItem): String = with(item.reminder) {
-        "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}"
+        "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}|$folderId"
     }
 
     fun build(item: PinnedItem, alert: Boolean): Notification {
@@ -140,6 +140,7 @@ class ReminderNotifications(private val context: Context) {
         putString("next", r.next.toString())
         putString("snoozedUntil", r.snoozedUntil?.toString())
         putLong("createdAt", r.createdAt.toEpochMilliseconds())
+        r.folderId?.let { putLong("folderId", it) }
         putString("occurrence", item.state.occurrence.toString())
         putInt("missed", item.state.missed)
         putString("eventAt", item.state.eventAt.toString())
@@ -166,6 +167,7 @@ class ReminderNotifications(private val context: Context) {
                 snoozedUntil = content.getString("snoozedUntil")?.let(Instant::parse),
                 heldThrough = occurrence,
                 createdAt = Instant.fromEpochMilliseconds(content.getLong("createdAt")),
+                folderId = if (content.containsKey("folderId")) content.getLong("folderId") else null,
             ),
             PinnedState(occurrence, content.getInt("missed"), Instant.parse(text("eventAt")), Instant.parse(text("pinnedAt"))),
         )

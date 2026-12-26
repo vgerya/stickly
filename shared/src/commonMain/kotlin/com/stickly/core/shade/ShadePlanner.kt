@@ -61,9 +61,7 @@ object ShadePlanner {
     private fun decide(
         reminders: List<Reminder>, snapshot: ShadeSnapshot, rings: Map<Long, RingState>, now: Instant, maxVisible: Int,
     ): ShadePlan {
-        val ordered = snapshot.pinned.sortedWith(
-            compareByDescending<PinnedItem> { it.state.pinnedAt }.thenByDescending { it.reminder.id },
-        )
+        val ordered = snapshot.pinned.sortedWith(FreshestFirst)
         val alerts = ordered.associate { it.reminder.id to shouldAlert(it, rings[it.reminder.id], now) }
         return ShadePlan(
             posts = ordered.take(maxVisible).map { ShadePost(it, alerts.getValue(it.reminder.id)) },

@@ -1,0 +1,30 @@
+CREATE TABLE folder (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,
+  position INTEGER NOT NULL
+);
+
+selectAll:
+SELECT * FROM folder ORDER BY position, id;
+
+selectById:
+SELECT * FROM folder WHERE id = ?;
+
+exists:
+SELECT EXISTS(SELECT 1 FROM folder WHERE id = ?);
+
+insertFolder:
+INSERT INTO folder(id, name, color, position) VALUES (?, ?, ?, ?);
+
+nextPosition:
+SELECT coalesce(max(position) + 1, 0) FROM folder;
+
+updateFolder:
+UPDATE folder SET name = :name, color = :color, position = :position WHERE id = :id;
+
+deleteFolder:
+DELETE FROM folder WHERE id = ?;
+
+lastInsertId:
+SELECT last_insert_rowid();

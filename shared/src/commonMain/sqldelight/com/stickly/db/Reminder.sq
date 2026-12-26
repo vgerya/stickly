@@ -15,7 +15,9 @@ CREATE TABLE reminder (
   next_at INTEGER,
   snoozed_until INTEGER,
   held_through INTEGER,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  -- новые колонки — только в конец и вместе с миграцией: у обновившихся их добавил ALTER TABLE
+  folder_id INTEGER DEFAULT NULL REFERENCES folder(id) ON DELETE SET NULL
 );
 
 CREATE TABLE completion (
@@ -31,6 +33,7 @@ CREATE TABLE completion (
 );
 
 CREATE INDEX reminder_next ON reminder(next_at);
+CREATE INDEX reminder_folder ON reminder(folder_id);
 CREATE INDEX completion_reminder ON completion(reminder_id);
 CREATE INDEX completion_group ON completion(group_id);
 CREATE INDEX completion_completed ON completion(completed_at);
@@ -45,18 +48,30 @@ exists:
 SELECT EXISTS(SELECT 1 FROM reminder WHERE id = ?);
 
 insertReminder:
-INSERT INTO reminder(id, title, notes, color, start_date, time_of_day, all_day, lead_minutes, recurrence, next_at, snoozed_until, held_through, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO reminder(id, title, notes, color, start_date, time_of_day, all_day, lead_minutes, recurrence, next_at, snoozed_until, held_through, created_at, folder_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateReminder:
 UPDATE reminder SET
   title = :title, notes = :notes, color = :color, start_date = :start_date, time_of_day = :time_of_day,
   all_day = :all_day, lead_minutes = :lead_minutes, recurrence = :recurrence, next_at = :next_at,
-  snoozed_until = :snoozed_until, held_through = :held_through, created_at = :created_at
+  snoozed_until = :snoozed_until, held_through = :held_through, created_at = :created_at, folder_id = :folder_id
 WHERE id = :id;
 
 hold:
 UPDATE reminder SET held_through = ? WHERE id = ?;
+
+move:
+UPDATE reminder SET folder_id = :folder WHERE id = :id;
+
+moveBack:
+UPDATE reminder SET folder_id = :folder WHERE id = :id AND folder_id IS NULL;
+
+idsInFolder:
+SELECT id FROM reminder WHERE folder_id = :folder ORDER BY id;
+
+clearFolder:
+UPDATE reminder SET folder_id = NULL WHERE folder_id = :folder;
 
 deleteReminder:
 DELETE FROM reminder WHERE id = ?;

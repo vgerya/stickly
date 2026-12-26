@@ -3,7 +3,9 @@ package com.stickly.core.engine
 import com.stickly.core.data.ReminderRepository
 import com.stickly.core.data.StorageRecovery
 import com.stickly.core.model.Completion
+import com.stickly.core.model.DeletedFolder
 import com.stickly.core.model.DeletedReminder
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -27,6 +29,14 @@ fun interface ReminderPlatform {
     fun syncFailed(cause: Exception) {}
 }
 
+sealed interface SaveFolderResult {
+    data class Saved(val id: Long) : SaveFolderResult
+    /** Пустое или длиннее [Folder.MAX_NAME_LENGTH]. */
+    data object InvalidName : SaveFolderResult
+    /** Такое имя (без учёта регистра) уже носит другая группа. */
+    data class DuplicateName(val existing: Folder) : SaveFolderResult
+}
+
 /** Единственная точка изменения данных: и UI, и кнопки уведомления ходят только сюда. */
 class ReminderService(
     private val repository: ReminderRepository,
@@ -38,6 +48,9 @@ class ReminderService(
 
     val reminders: Flow<List<Reminder>> = repository.observeAll()
     val history: Flow<List<Completion>> = repository.observeHistory()
+
+    /** В порядке position. Сводки с сортировкой экрана — [FolderOverview.summaries]. */
+    val folders: Flow<List<Folder>> = repository.observeFolders()
 
     /** Не null — показать сообщение о пострадавшей базе; закрыли — [acknowledgeRecovery]. */
     val recovery: StateFlow<StorageRecovery?> get() = repository.recovery
@@ -92,6 +105,37 @@ class ReminderService(
 
     /** Отмена удаления: то же напоминание с тем же id, историей и состоянием. Повторный вызов безвреден. */
     suspend fun restoreDeleted(deleted: DeletedReminder): Boolean = mutate { repository.restoreDeleted(deleted) }
+
+    /** Создать (id == 0) или изменить группу. Имя чистится: [Folder.cleanName]. */
+    suspend fun saveFolder(folder: Folder): SaveFolderResult = mutate {
+        val name = Folder.cleanName(folder.name)
+        if (name.isEmpty() || name.length > Folder.MAX_NAME_LENGTH) return@mutate SaveFolderResult.InvalidName
+        val twin = repository.getFolders().firstOrNull { it.id != folder.id && Folder.sameName(it.name, name) }
+        if (twin != null) SaveFolderResult.DuplicateName(twin)
+        else SaveFolderResult.Saved(repository.saveFolder(folder.copy(name = name)))
+    }
+
+    /** Удалить группу. Напоминания остаются и висят как висели. Результат — для [restoreFolder]; null — уже удалена. */
+    suspend fun deleteFolder(id: Long): DeletedFolder? = mutate { repository.deleteFolder(id) }
+
+    /**
+     * Отмена удаления группы вместе с составом. Напоминания, которые успели переложить в другую группу, там и остаются.
+     * Если имя за это время заняли, к нему добавится номер. Повторный вызов безвреден.
+     */
+    suspend fun restoreFolder(deleted: DeletedFolder): Boolean = mutate {
+        val taken = repository.getFolders()
+        val name = generateSequence(1) { it + 1 }
+            .map { n -> if (n == 1) deleted.folder.name else deleted.folder.name.take(Folder.MAX_NAME_LENGTH - 4).trimEnd() + " $n" }
+            .first { candidate -> taken.none { Folder.sameName(it.name, candidate) } }
+        repository.restoreFolder(deleted.copy(folder = deleted.folder.copy(name = name)))
+    }
+
+    /**
+     * Переложить напоминания в группу; null — «Без группы». Расписание, отсрочка и удержание не меняются.
+     * false — группы уже нет, ничего не изменилось.
+     */
+    suspend fun moveToFolder(reminderIds: Collection<Long>, folderId: Long?): Boolean =
+        mutate { repository.moveToFolder(reminderIds, folderId) }
 
     /** Вызывать при старте, перезагрузке, будильнике, смене времени/пояса, смахивании уведомления. */
     suspend fun resync() = mutate { }

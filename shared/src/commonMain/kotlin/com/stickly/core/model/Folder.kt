@@ -6,4 +6,16 @@ data class Folder(
     val name: String,
     val color: ReminderColor = ReminderColor.CORAL,
     val position: Int = 0,
-)
+) {
+    companion object {
+        const val MAX_NAME_LENGTH = 40
+
+        /** Имя в том виде, в каком оно хранится: без пробелов по краям и переносов строк. */
+        fun cleanName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ")
+
+        fun sameName(a: String, b: String): Boolean = cleanName(a).lowercase() == cleanName(b).lowercase()
+    }
+}
+
+/** Снимок удалённой группы и её состава — для «Отменить». */
+data class DeletedFolder(val folder: Folder, val reminderIds: List<Long>)
