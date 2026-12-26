@@ -2,7 +2,7 @@
 <!-- Лист «Отложить» -->
 <resources>
     <string name="snooze_title">Отложить</string>
-    <string name="snooze_repeat_note">Повторение не сдвинется</string>
+    <string name="snooze_repeat_note">Следующее повторение повиснет вовремя</string>
     <string name="snooze_min_10">10 минут</string>
     <string name="snooze_min_30">30 минут</string>
     <string name="snooze_hour_1">1 час</string>

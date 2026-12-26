@@ -163,7 +163,7 @@ fun WeekdayPicker(selected: Set<DayOfWeek>, onToggle: (DayOfWeek) -> Unit, modif
 fun ColorPicker(selected: ReminderColor, onSelect: (ReminderColor) -> Unit, modifier: Modifier = Modifier) {
     val names = stringArrayResource(Res.array.reminder_colors)
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val perRow = if (maxWidth >= 40.dp * 8) 8 else 4
+        val perRow = if (maxWidth >= 40.dp * 8 - 1.dp) 8 else 4
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ReminderColor.entries.chunked(perRow).forEach { row ->
                 Row(Modifier.fillMaxWidth()) {

@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.Completion
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Reminder
@@ -145,7 +146,7 @@ internal fun NameIsland(form: EditorState, onChange: (EditorState) -> Unit, focu
         )
         ColorPicker(
             form.color, { onChange(form.copy(color = it)) },
-            Modifier.padding(start = SticklySpacing.m, end = SticklySpacing.m, bottom = SticklySpacing.m),
+            Modifier.padding(start = SticklySpacing.s, end = SticklySpacing.s, bottom = SticklySpacing.m),
         )
     }
 }
@@ -198,7 +199,11 @@ internal fun WhenIsland(
 ) {
     val today = now.toLocalDateTime(zone).date
     // Правило может начаться не в день «Дата», а у начатого повтора показываем, где он сейчас.
-    val next = if (isNew || stored != null) form.preview(stored, now, zone).next else null
+    val preview = if (isNew || stored != null) form.preview(stored, now, zone) else null
+    val next = preview?.next
+    // Как в списке и шторке: у висящего — последнее наступившее повторение.
+    val pinned = preview?.let { ReminderEngine.pinned(it, now, zone) }?.occurrence
+    val shown = pinned ?: next
     val byDates = form.repeat == RepeatKind.DATES
     Island {
         SettingRow(
@@ -211,9 +216,9 @@ internal fun WhenIsland(
             value = shortDate(form.date, today),
             supportingText = when {
                 byDates -> stringResource(Res.string.editor_date_in_repeat)
-                next == null || next.date == form.date -> null
-                next.date < today -> stringResource(Res.string.editor_current, shortDate(next.date, today))
-                else -> stringResource(Res.string.editor_next, shortDate(next.date, today))
+                shown == null || shown.date == form.date -> null
+                pinned != null -> stringResource(Res.string.editor_current, shortDate(shown.date, today))
+                else -> stringResource(Res.string.editor_next, shortDate(shown.date, today))
             },
             enabled = !byDates,
             onClick = { onToggle(EditorSection.DATE) },

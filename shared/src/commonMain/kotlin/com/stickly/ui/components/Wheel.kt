@@ -167,25 +167,43 @@ private fun DigitsField(
     imeAction: ImeAction, modifier: Modifier, style: TextStyle,
 ) {
     val scheme = MaterialTheme.colorScheme
-    var field by remember { mutableStateOf(TextFieldValue(twoDigits(value))) }
+    val latest by rememberUpdatedState(value)
+    // null — поле не в фокусе и просто показывает значение.
+    var draft by remember { mutableStateOf<TextFieldValue?>(null) }
+    // Первая цифра после входа в поле заменяет старое число, где бы ни стоял курсор.
+    var fresh by remember { mutableStateOf(true) }
+    // Фокус переводим после кадра: внутри onValueChange поле успело бы вернуть старый текст.
+    var complete by remember { mutableStateOf(false) }
+    LaunchedEffect(complete) { if (complete) { complete = false; onComplete() } }
     BasicTextField(
-        field,
-        { next ->
-            val typed = next.text != field.text
+        draft ?: TextFieldValue(twoDigits(value)),
+        change@{ raw ->
+            val before = draft ?: return@change
+            if (raw.text == before.text) { draft = raw; return@change }
+            val added = raw.text.length - before.text.length
+            val next = if (fresh && added > 0) {
+                val end = raw.selection.end
+                val typed = raw.text.substring((end - added).coerceAtLeast(0), end)
+                TextFieldValue(typed, TextRange(typed.length))
+            } else raw
             val number = next.text.toIntOrNull()
             when {
-                !typed || next.text.isEmpty() -> { field = next; onRejected(false) }
+                next.text.isEmpty() -> { draft = next; fresh = false; onRejected(false) }
                 next.text.length > 2 || next.text.any { it !in '0'..'9' } || number == null || number !in range -> onRejected(true)
                 else -> {
-                    field = next
+                    draft = next
+                    fresh = false
                     onRejected(false)
                     onValue(number)
-                    if (next.text.length == 2 || number * 10 > range.last) onComplete()
+                    if (next.text.length == 2 || number * 10 > range.last) complete = true
                 }
             }
         },
         modifier.onFocusChanged {
-            field = if (it.isFocused) field.copy(selection = TextRange(0, field.text.length)) else TextFieldValue(twoDigits(value))
+            if (it.isFocused != (draft != null)) {
+                fresh = true
+                draft = if (it.isFocused) twoDigits(latest).let { text -> TextFieldValue(text, TextRange(0, text.length)) } else null
+            }
         }.semantics { contentDescription = description },
         textStyle = style.copy(color = scheme.primary, textAlign = TextAlign.Center),
         cursorBrush = SolidColor(scheme.primary),

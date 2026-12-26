@@ -28,6 +28,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.semantics.SemanticsActions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.stickly.core.data.ReminderRepository
+import com.stickly.core.data.StorageRecovery
 import com.stickly.core.engine.ReminderService
 import com.stickly.core.model.Completion
 import com.stickly.core.model.Frequency
@@ -45,6 +47,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -125,6 +128,7 @@ class ListScreensTest {
         repo = data
         faulty = FaultyRepository(data)
         val service = ReminderService(faulty, { }, clock, { Zone })
+        runBlocking { service.resync() } // как при запуске приложения
         // Системная настройка, а не LocalDensity: нижний лист — отдельное окно и берёт масштаб из неё.
         if (fontScale != 1f) {
             RuntimeEnvironment.setFontScale(fontScale)
@@ -318,6 +322,14 @@ class ListScreensTest {
         await("30 минут", 0)
     }
 
+    /** Ежедневное нельзя заглушить до понедельника: завтрашнее повторение вернёт листок, и снекбар говорит об этом. */
+    @Test fun snoozeMessageShowsActualTime() {
+        start(); link = DeepLink.Snooze(1)
+        await("В понедельник")
+        rule.onNodeWithText("В понедельник").performClick()
+        await("Отложено до завтра, 09:00", 2)
+    }
+
     @Test fun snoozeCustomTimeRejectsPast() {
         start(); link = DeepLink.Snooze(2); await("Другое время")
         rule.onNodeWithText("Другое время").performClick()
@@ -389,7 +401,7 @@ class ListScreensTest {
         await("Другое время")
         assertNull(link)
         // Сдвигать нечего: повтора нет.
-        rule.onNodeWithText("Купить корм Барсику\nПовторение не сдвинется").assertDoesNotExist()
+        rule.onNodeWithText("Купить корм Барсику\nСледующее повторение повиснет вовремя").assertDoesNotExist()
     }
 
     @Test fun deepLinkToDeletedReminderExplains() {
@@ -425,6 +437,20 @@ class ListScreensTest {
         await("Выключены: напоминания не смогут висеть в шторке")
         rule.onNodeWithText("Включить").performClick()
         assertEquals(2, bridge.fixed.size)
+    }
+
+    @Test fun damagedStorageIsExplainedOnce() {
+        val flow = MutableStateFlow<StorageRecovery?>(StorageRecovery.RESTORED)
+        val data = sample()
+        val source = object : ReminderRepository by data {
+            override val recovery = flow
+            override suspend fun acknowledgeRecovery() { flow.value = null }
+        }
+        rule.setContent { SticklyApp(ReminderService(source, { }, clock, { Zone }), bridge) }
+        await("Данные были повреждены")
+        shot("recovery_light")
+        rule.onNodeWithText("Понятно").performClick()
+        await("Данные были повреждены", 0)
     }
 
     @Test fun backFromCalendarReturnsToList() {
@@ -483,5 +509,7 @@ class ListScreensTest {
         start(); await("2 висят")
         rule.onNodeWithText("Календарь").performClick()
         await("Декабрь 2026"); shot("calendar_in_shell_light")
+        rule.onNodeWithContentDescription("Показать месяц целиком").performClick()
+        shot("calendar_month_in_shell_light")
     }
 }

@@ -168,6 +168,7 @@ class EditorCalendarScreensTest {
     // --- Снимки: редактор ---
 
     @Test fun shotNew() { show { Editor() }; shot("new_light") }
+    @Test fun shotFilled() { show { Editor() }; typeName("Забрать посылку на почте"); press("Небесный"); tap("Вечером"); shot("filled_light") }
     @Test fun shotNewDark() { show(dark = true) { Editor() }; typeName("Забрать посылку на почте"); tap("Вечером"); shot("new_dark") }
     @Test fun shotDate() { show { Editor() }; typeName("Стоматолог"); tap("Дата"); shot("date_light") }
     @Test fun shotTime() { show { Editor() }; typeName("Стоматолог"); tap("Время"); shot("time_light") }
@@ -456,7 +457,7 @@ class EditorCalendarScreensTest {
         text("Отложить").performClick(); settle()
         assertEquals(listOf("snooze 1"), opened)
         text("Выполнено").performClick(); settle()
-        assertEquals(ldt("2026-12-24T09:00"), completed.single().occurrence)
+        assertEquals(ldt("2026-12-26T09:00"), completed.single().occurrence)
         assertEquals(ldt("2026-12-27T09:00"), all().first { it.id == 1L }.next)
         assertEquals(1, closed)
     }
