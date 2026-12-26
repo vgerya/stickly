@@ -25,6 +25,9 @@ class AndroidPlatformBridge(
     private val notifications = ReminderNotifications(context)
     private val wakes = WakeScheduler(context)
 
+    override val appVersion: String?
+        get() = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+
     override fun reliabilityIssues(): List<ReliabilityIssue> = buildList {
         if (!notifications.canPost()) add(ReliabilityIssue.NOTIFICATIONS_DISABLED)
         if (!wakes.canBeExact()) add(ReliabilityIssue.EXACT_ALARMS_DISABLED)
