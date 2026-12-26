@@ -1,0 +1,133 @@
+package com.stickly.ui.list
+
+import androidx.compose.runtime.Immutable
+import com.stickly.core.engine.ReminderEngine
+import com.stickly.core.model.Completion
+import com.stickly.core.model.Recurrence
+import com.stickly.core.model.Reminder
+import com.stickly.core.model.ReminderColor
+import com.stickly.ui.components.ReminderCardState
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.atTime
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
+
+/** Всё, что нужно карточке списка. Равные значения — карточка не перерисовывается. */
+@Immutable
+data class ReminderItem(
+    val id: Long,
+    val title: String,
+    val notes: String,
+    val color: ReminderColor,
+    val state: ReminderCardState,
+    /** Что показать: момент повторения, для отложенных — до какого отложено, для выполненных — когда выполнено. */
+    val at: LocalDateTime,
+    val allDay: Boolean,
+    val recurrence: Recurrence?,
+    val startDate: LocalDate,
+    /** Повторение, которое видит пользователь; null — всё выполнено. */
+    val occurrence: LocalDateTime?,
+    /** Сколько повторений пропущено сверх текущего. */
+    val missed: Int = 0,
+    /** Запись, которую откатит «Вернуть». */
+    val restore: Completion? = null,
+)
+
+enum class ListSectionKind { TODAY, TOMORROW, THIS_WEEK, LATER }
+
+@Immutable
+data class ListSection(val kind: ListSectionKind, val items: List<ReminderItem>)
+
+@Immutable
+data class ReminderListState(
+    val today: LocalDate,
+    val pinned: List<ReminderItem>,
+    val sections: List<ListSection>,
+    val done: List<ReminderItem>,
+) {
+    val all: List<ReminderItem> = pinned + sections.flatMap { it.items } + done
+
+    fun find(id: Long): ReminderItem? = all.firstOrNull { it.id == id }
+
+    /** Поиск по названию и заметке без учёта регистра; «ё» и «е» равнозначны. */
+    fun search(query: String): List<ReminderItem> {
+        val needle = query.trim().normalized()
+        return if (needle.isEmpty()) all
+        else all.filter { needle in it.title.normalized() || needle in it.notes.normalized() }
+    }
+
+    private fun String.normalized() = lowercase().replace('ё', 'е')
+}
+
+/** Раскладывает напоминания по секциям экрана на момент [now]. */
+fun reminderListState(reminders: List<Reminder>, history: List<Completion>, now: Instant, zone: TimeZone): ReminderListState {
+    val today = now.toLocalDateTime(zone).date
+    val lastCompletion = HashMap<Long, Completion>()
+    history.forEach { c ->
+        val known = lastCompletion[c.reminderId]
+        if (known == null || compareValuesBy(c, known, { it.completedAt }, { it.id }) > 0) lastCompletion[c.reminderId] = c
+    }
+    val items = reminders.map { it.toItem(lastCompletion[it.id], now, zone) }
+    val byState = items.groupBy {
+        when (it.state) {
+            ReminderCardState.PINNED, ReminderCardState.OVERDUE -> 0
+            ReminderCardState.UPCOMING, ReminderCardState.SNOOZED -> 1
+            ReminderCardState.DONE -> 2
+        }
+    }
+    val order = compareBy<ReminderItem>({ it.at }, { it.id })
+    val upcoming = byState[1].orEmpty().sortedWith(order).groupBy { sectionOf(it.at.date, today) }
+    return ReminderListState(
+        today = today,
+        pinned = byState[0].orEmpty().sortedWith(order),
+        sections = ListSectionKind.entries.mapNotNull { kind -> upcoming[kind]?.let { ListSection(kind, it) } },
+        done = byState[2].orEmpty().sortedWith(order.reversed()),
+    )
+}
+
+/** Через сколько список может измениться сам: ближайшее закрепление, полночь, но не реже раза в минуту. */
+fun timeToNextChange(reminders: List<Reminder>, now: Instant, zone: TimeZone): Duration {
+    val midnight = now.toLocalDateTime(zone).date.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone)
+    val due = reminders.mapNotNull { r -> ReminderEngine.triggerAt(r, zone)?.takeIf { it > now } }.minOrNull()
+    return minOf(due ?: midnight, midnight, now + 1.minutes) - now
+}
+
+private fun sectionOf(date: LocalDate, today: LocalDate): ListSectionKind = when {
+    date <= today -> ListSectionKind.TODAY
+    date == today.plus(1, DateTimeUnit.DAY) -> ListSectionKind.TOMORROW
+    date <= today.plus(7 - today.dayOfWeek.isoDayNumber, DateTimeUnit.DAY) -> ListSectionKind.THIS_WEEK
+    else -> ListSectionKind.LATER
+}
+
+private fun Reminder.toItem(last: Completion?, now: Instant, zone: TimeZone): ReminderItem {
+    val current = next
+    val due = if (ReminderEngine.isPinned(this, now, zone)) ReminderEngine.dueCount(this, now, zone).coerceAtLeast(1) else 0
+    val snooze = snoozedUntil?.takeIf { it > now }
+    return ReminderItem(
+        id = id, title = title, notes = notes, color = color,
+        state = when {
+            current == null -> ReminderCardState.DONE
+            due > 1 -> ReminderCardState.OVERDUE
+            due == 1 -> ReminderCardState.PINNED
+            snooze != null -> ReminderCardState.SNOOZED
+            else -> ReminderCardState.UPCOMING
+        },
+        at = when {
+            current == null -> last?.completedAt?.toLocalDateTime(zone) ?: startDate.atTime(time)
+            snooze != null -> snooze.toLocalDateTime(zone)
+            else -> current
+        },
+        allDay = allDay && current != null,
+        recurrence = recurrence, startDate = startDate, occurrence = current,
+        missed = (due - 1).coerceAtLeast(0),
+        restore = last.takeIf { current == null },
+    )
+}
