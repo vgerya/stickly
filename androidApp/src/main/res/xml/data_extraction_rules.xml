@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- База лежит в device-protected storage. Служебные prefs («уже звенело») не переносим. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="device_database" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="device_database" path="." />
+    </device-transfer>
+</data-extraction-rules>

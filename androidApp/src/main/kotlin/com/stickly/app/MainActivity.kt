@@ -1,10 +1,87 @@
 package com.stickly.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import com.stickly.app.platform.Intents
+import com.stickly.ui.DeepLink
+import com.stickly.ui.SticklyApp
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { Text("ok") } }
+    private val app get() = application as SticklyApplication
+
+    /** Ещё не обработанная ссылка. */
+    internal var deepLink by mutableStateOf<DeepLink?>(null)
+        private set
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) app.resync() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        // При пересоздании исходный intent уже отработал; восстанавливаем только недообработанную ссылку.
+        deepLink = when {
+            savedInstanceState != null ->
+                @Suppress("DEPRECATION")
+                Intents.deepLink(savedInstanceState.getParcelable(STATE_LINK) as Intent?)
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
+            else -> Intents.deepLink(intent)
+        }
+        val bridge = AndroidPlatformBridge(this, ::requestNotifications)
+        setContent {
+            SticklyApp(app.graph.service, bridge, deepLink, onDeepLinkHandled = ::consumeDeepLink)
+        }
+        if (savedInstanceState == null && !askedBefore()) requestNotifications()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Intents.deepLink(intent)?.let { deepLink = it }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.resync()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        deepLink?.let { outState.putParcelable(STATE_LINK, Intents.activityIntent(this, it)) }
+    }
+
+    internal fun consumeDeepLink() {
+        deepLink = null
+    }
+
+    /** false — системный диалог не нужен или больше не показывается, остаются только настройки. */
+    private fun requestNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return false
+        if (askedBefore() && !shouldShowRequestPermissionRationale(permission)) return false
+        prefs().edit { putBoolean(KEY_ASKED, true) }
+        notificationPermission.launch(permission)
+        return true
+    }
+
+    private fun askedBefore() = prefs().getBoolean(KEY_ASKED, false)
+
+    private fun prefs() = getSharedPreferences("stickly_ui", MODE_PRIVATE)
+
+    private companion object {
+        const val STATE_LINK = "stickly.deepLink"
+        const val KEY_ASKED = "notifications_asked"
+    }
 }

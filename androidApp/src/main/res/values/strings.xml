@@ -1,1 +1,21 @@
-<resources><string name="app_name">Stickly</string></resources>
+<resources>
+    <string name="app_name" translatable="false">Stickly</string>
+    <string name="shortcut_new_short">Новое</string>
+    <string name="shortcut_new_long">Новое напоминание</string>
+    <string name="channel_reminders">Напоминания</string>
+    <string name="channel_reminders_description">Висят в шторке, пока вы их не выполните или не отложите</string>
+    <string name="action_done">Выполнено</string>
+    <string name="action_plus_hour">+1 час</string>
+    <string name="action_snooze">Отложить…</string>
+    <string name="notification_fallback_title">Напоминание</string>
+    <string name="notification_all_day">%1$s, весь день</string>
+    <string name="notification_missed">пропущено: %1$d</string>
+    <string name="notification_hidden_text">Разблокируйте, чтобы посмотреть</string>
+    <plurals name="notification_overflow_title">
+        <item quantity="one">Ещё %1$d напоминание ждёт</item>
+        <item quantity="few">Ещё %1$d напоминания ждут</item>
+        <item quantity="many">Ещё %1$d напоминаний ждут</item>
+        <item quantity="other">Ещё %1$d напоминания ждут</item>
+    </plurals>
+    <string name="notification_overflow_text">Нажмите, чтобы открыть весь список</string>
+</resources>

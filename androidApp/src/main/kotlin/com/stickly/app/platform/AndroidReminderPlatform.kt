@@ -1,0 +1,91 @@
+package com.stickly.app.platform
+
+import android.app.NotificationManager
+import android.content.Context
+import android.util.Log
+import com.stickly.core.engine.ReminderPlatform
+import com.stickly.core.model.Reminder
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+
+/** Приводит шторку и будильники к состоянию базы. Вызывается под мьютексом ReminderService. */
+class AndroidReminderPlatform(
+    context: Context,
+    private val snapshots: SnapshotSource,
+    private val clock: Clock = Clock.System,
+    private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : ReminderPlatform {
+    private val manager = context.getSystemService(NotificationManager::class.java)
+    private val notifications = ReminderNotifications(context)
+    private val rings = RingStore(context)
+    private val wakes = WakeScheduler(context)
+    private val repost = ConcurrentHashMap.newKeySet<String>()
+
+    /** Уведомление смахнули: следующий sync вернёт его, даже если система ещё числит его активным. */
+    fun markDismissed(reminderId: Long?) {
+        repost += reminderId?.let(::tagOf) ?: OVERFLOW_TAG
+    }
+
+    override suspend fun sync(reminders: List<Reminder>) = withContext(dispatcher) {
+        val now = clock.now()
+        val snapshot = snapshots.snapshot(reminders, now, zone())
+        // Сначала будильник: что бы ни случилось со шторкой, следующее пробуждение уже назначено.
+        wakes.schedule(snapshot.nextWake, now)
+        if (notifications.canPost()) updateShade(reminders, snapshot, now)
+    }
+
+    private suspend fun updateShade(reminders: List<Reminder>, snapshot: ShadeSnapshot, now: Instant) {
+        val oldRings = rings.load()
+        val plan = ShadePlanner.plan(reminders, snapshot, oldRings, now)
+        val active = manager.activeNotifications.filter { it.tag != null }
+            .associate { it.tag to it.notification.extras.getString(ReminderNotifications.EXTRA_KEY) }
+
+        val wanted = plan.posts.mapTo(HashSet()) { tagOf(it.item.reminder.id) }
+        snapshot.unresolved.mapTo(wanted, ::tagOf)
+        if (plan.overflow > 0) wanted += OVERFLOW_TAG
+        // Сначала снять лишнее, чтобы не упереться в лимит системы.
+        active.keys.filter { it !in wanted }.forEach { manager.cancel(it, NOTIFICATION_ID) }
+
+        var updates = 0
+        suspend fun throttle(tag: String) {
+            // Обновления чаще пяти в секунду система молча выбрасывает (новых уведомлений это не касается).
+            if (tag in active && ++updates % UPDATE_BURST == 0) delay(UPDATE_PAUSE_MS)
+        }
+        // Старые первыми: свежие окажутся наверху.
+        for ((item, alert) in plan.posts.asReversed()) {
+            val tag = tagOf(item.reminder.id)
+            val dismissed = repost.remove(tag)
+            if (!alert && !dismissed && active[tag] == notifications.contentKey(item)) continue
+            throttle(tag)
+            try {
+                manager.notify(tag, NOTIFICATION_ID, notifications.build(item, alert))
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "Не удалось показать напоминание ${item.reminder.id}", e)
+            }
+        }
+        val overflowDismissed = repost.remove(OVERFLOW_TAG)
+        if (plan.overflow > 0 && (overflowDismissed || active[OVERFLOW_TAG] != plan.overflow.toString())) {
+            throttle(OVERFLOW_TAG)
+            manager.notify(OVERFLOW_TAG, NOTIFICATION_ID, notifications.buildOverflow(plan.overflow))
+        }
+        rings.save(oldRings, plan.rings)
+    }
+
+    companion object {
+        private const val TAG = "Stickly"
+        /** Различает тег: он строится из Long без потерь, в отличие от Int-идентификатора. */
+        const val NOTIFICATION_ID = 1
+        const val OVERFLOW_TAG = "overflow"
+        private const val UPDATE_BURST = 4
+        private const val UPDATE_PAUSE_MS = 1_000L
+
+        fun tagOf(reminderId: Long) = "reminder:$reminderId"
+    }
+}

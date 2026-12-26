@@ -8,6 +8,9 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+// Подпись release берётся только из окружения: ключей и паролей в репозитории нет.
+val releaseKeystore: String? = providers.environmentVariable("STICKLY_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.stickly.app"
     compileSdk = 36
@@ -15,11 +18,23 @@ android {
         applicationId = "com.stickly.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = providers.gradleProperty("stickly.versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("stickly.versionName").orNull ?: "1.0.0"
+    }
+    signingConfigs {
+        if (releaseKeystore != null) create("release") {
+            fun env(name: String) = providers.environmentVariable(name).orNull
+                ?: throw GradleException("STICKLY_KEYSTORE задан, но нет переменной $name")
+            storeFile = file(releaseKeystore)
+            storePassword = env("STICKLY_KEYSTORE_PASSWORD")
+            keyAlias = env("STICKLY_KEY_ALIAS")
+            keyPassword = env("STICKLY_KEY_PASSWORD")
+        }
     }
     buildTypes {
         release {
+            // Без ключа остаётся null, и release собирается неподписанным.
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
