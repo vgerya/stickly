@@ -7,8 +7,6 @@
     <string name="groups_empty_title">Групп пока нет</string>
     <string name="groups_empty_text">Соберите напоминания по темам — например «Дом» или «Работа» — и сразу увидите, что ближайшее в каждой.</string>
     <string name="groups_create">Создать группу</string>
-    <!-- «Завтра, 09:00 · Выпить витамины» -->
-    <string name="groups_next">%1$s · %2$s</string>
     <string name="groups_next_spoken">Ближайшее: %1$s, %2$s</string>
     <string name="groups_no_next">Ближайших нет</string>
     <string name="groups_is_empty">Пока пусто</string>

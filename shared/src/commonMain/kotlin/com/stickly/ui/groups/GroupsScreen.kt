@@ -29,10 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +44,6 @@ import com.stickly.res.groups_empty_text
 import com.stickly.res.groups_empty_title
 import com.stickly.res.groups_is_empty
 import com.stickly.res.groups_new
-import com.stickly.res.groups_next
 import com.stickly.res.groups_next_spoken
 import com.stickly.res.groups_no_next
 import com.stickly.res.groups_none
@@ -104,7 +102,7 @@ private fun GroupCard(group: GroupItem, today: LocalDate, onClick: () -> Unit, m
     val folder = group.folder
     Row(
         modifier.fillMaxWidth().clip(SticklyShapes.island).background(SticklyTheme.colors.island)
-            .clickable(role = Role.Button, onClick = onClick).heightIn(min = 84.dp)
+            .clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp)
             .padding(start = 18.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
     ) {
         NoteBadge(folder?.color ?: ReminderColor.GRAPHITE, if (folder == null) Icons.Rounded.Inbox else Icons.Rounded.Folder, size = 44.dp, muted = folder == null)
@@ -130,7 +128,7 @@ private fun GroupCard(group: GroupItem, today: LocalDate, onClick: () -> Unit, m
     }
 }
 
-/** «Завтра, 09:00 · Выпить витамины»: время первым, поэтому оно видно всегда. */
+/** «Завтра, 09:00  Выпить витамины»: время первым и целиком, название при нехватке места уходит на свою строку. */
 @Composable
 private fun NextLine(group: GroupItem, today: LocalDate) {
     val scheme = MaterialTheme.colorScheme
@@ -144,16 +142,10 @@ private fun NextLine(group: GroupItem, today: LocalDate) {
     }
     val time = occurrenceText(at, today, allDay = false)
     val spoken = stringResource(Res.string.groups_next_spoken, time, title)
-    val line = stringResource(Res.string.groups_next, time, title)
-    Text(
-        buildAnnotatedString {
-            append(line)
-            val start = line.indexOf(time)
-            if (start >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), start, start + time.length)
-        },
-        Modifier.semantics { contentDescription = spoken },
-        style = style, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
-    )
+    FlowRow(Modifier.clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(SticklySpacing.s)) {
+        Text(time, style = style.copy(fontWeight = FontWeight.SemiBold), color = scheme.primary)
+        Text(title, style = style, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

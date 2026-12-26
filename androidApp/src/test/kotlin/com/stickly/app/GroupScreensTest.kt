@@ -186,7 +186,7 @@ class GroupScreensTest {
         assertEquals(folders().single().id, saved.folderId)
         assertEquals(ReminderColor.MINT, saved.color)
         press("Назад")
-        await("Сегодня, 19:00 · Купить семена")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Ближайшее: Сегодня, 19:00, Купить семена", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("1 напоминание").assertExists()
     }
 

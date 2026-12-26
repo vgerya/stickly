@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
@@ -75,6 +77,7 @@ import com.stickly.ui.theme.SticklyShapes
 import com.stickly.ui.theme.SticklySizes
 import com.stickly.ui.theme.SticklySpacing
 import com.stickly.ui.theme.SticklyTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -165,6 +168,7 @@ fun GroupPicker(
 ) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
+    val reveal = remember { BringIntoViewRequester() }
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -197,10 +201,14 @@ fun GroupPicker(
                 if (!creating) onSelect(folders.getOrNull(index - 1))
             },
         )
-        if (creating) {
+        if (creating) Column(Modifier.bringIntoViewRequester(reveal), verticalArrangement = Arrangement.spacedBy(SticklySpacing.m)) {
             GroupNameField(name, { name = it }, taken = false, onDone = ::create, modifier = Modifier.focusRequester(focus))
             SticklyButton(stringResource(Res.string.groups_create), ::create, Modifier.fillMaxWidth(), enabled = Folder.cleanName(name).isNotEmpty() && !busy)
-            LaunchedEffect(Unit) { focus.requestFocus() }
+            LaunchedEffect(Unit) {
+                focus.requestFocus()
+                delay(300) // клавиатура уже поднялась: показываем и поле, и кнопку под ним
+                reveal.bringIntoView()
+            }
         }
     }
 }
