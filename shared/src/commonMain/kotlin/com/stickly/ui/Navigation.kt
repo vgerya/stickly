@@ -9,19 +9,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.datetime.LocalDate
 
-internal enum class Tab { LIST, CALENDAR }
+internal enum class Tab { LIST, CALENDAR, GROUPS }
 
 /** Экран поверх вкладок. [key] уникален: по нему хранятся черновик и ViewModel экрана. */
 internal sealed interface Overlay {
     val key: Int
 
-    data class Editor(override val key: Int, val reminderId: Long?, val date: LocalDate?) : Overlay
+    data class Editor(override val key: Int, val reminderId: Long?, val date: LocalDate?, val folderId: Long? = null) : Overlay
     data class Settings(override val key: Int) : Overlay
+    /** [folderId] = null — «Без группы». */
+    data class Group(override val key: Int, val folderId: Long?) : Overlay
 }
 
-/** Лист поверх любого экрана. [editorKey] — редактор, из которого его открыли: после выбора он закроется. */
-internal data class Sheet(val kind: Kind, val reminderId: Long, val editorKey: Int? = null) {
-    enum class Kind { ACTIONS, SNOOZE }
+/** Лист поверх любого экрана. [targetId] — напоминание, у листов групп — группа. [editorKey] — редактор, из которого его открыли: после выбора он закроется. */
+internal data class Sheet(val kind: Kind, val targetId: Long, val editorKey: Int? = null) {
+    enum class Kind { ACTIONS, SNOOZE, MOVE, GROUP_NEW, GROUP_EDIT, GROUP_ADD }
 }
 
 @Stable
@@ -34,10 +36,16 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
     val top: Overlay? get() = stack.lastOrNull()
 
     /** Второе быстрое нажатие не открывает тот же экран дважды. */
-    fun openEditor(reminderId: Long?, date: LocalDate? = null) {
+    fun openEditor(reminderId: Long?, date: LocalDate? = null, folderId: Long? = null) {
         val current = top
         if (current is Overlay.Editor && current.reminderId == reminderId) return
-        stack = stack + Overlay.Editor(++lastKey, reminderId, date)
+        stack = stack + Overlay.Editor(++lastKey, reminderId, date, folderId)
+    }
+
+    fun openGroup(folderId: Long?) {
+        val current = top
+        if (current is Overlay.Group && current.folderId == folderId) return
+        stack = stack + Overlay.Group(++lastKey, folderId)
     }
 
     fun openSettings() {
@@ -56,11 +64,12 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
                 buildList {
                     add(nav.tab.name)
                     add(nav.lastKey.toString())
-                    add(nav.sheet?.let { "${it.kind.name}:${it.reminderId}:${it.editorKey ?: ""}" }.orEmpty())
+                    add(nav.sheet?.let { "${it.kind.name}:${it.targetId}:${it.editorKey ?: ""}" }.orEmpty())
                     nav.stack.forEach {
                         add(when (it) {
                             is Overlay.Settings -> "S:${it.key}"
-                            is Overlay.Editor -> "E:${it.key}:${it.reminderId ?: ""}:${it.date ?: ""}"
+                            is Overlay.Editor -> "E:${it.key}:${it.reminderId ?: ""}:${it.date ?: ""}:${it.folderId ?: ""}"
+                            is Overlay.Group -> "G:${it.key}:${it.folderId ?: ""}"
                         })
                     }
                 }.joinToString("|")
@@ -75,8 +84,12 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
                     },
                     stack = parts.drop(3).map { item ->
                         val p = item.split(":")
-                        if (p[0] == "S") Overlay.Settings(p[1].toInt())
-                        else Overlay.Editor(p[1].toInt(), p[2].toLongOrNull(), p[3].takeIf { it.isNotEmpty() }?.let(LocalDate::parse))
+                        when (p[0]) {
+                            "S" -> Overlay.Settings(p[1].toInt())
+                            "G" -> Overlay.Group(p[1].toInt(), p[2].toLongOrNull())
+                            // Пятой части нет в состоянии, сохранённом версией 1.0.
+                            else -> Overlay.Editor(p[1].toInt(), p[2].toLongOrNull(), p[3].takeIf { it.isNotEmpty() }?.let(LocalDate::parse), p.getOrNull(4)?.toLongOrNull())
+                        }
                     },
                 )
             },

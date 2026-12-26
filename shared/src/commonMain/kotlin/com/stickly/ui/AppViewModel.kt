@@ -5,8 +5,11 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import com.stickly.core.data.StorageRecovery
 import com.stickly.core.engine.ReminderService
+import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Completion
+import com.stickly.core.model.DeletedFolder
 import com.stickly.core.model.DeletedReminder
+import com.stickly.core.model.Folder
 import com.stickly.ui.list.ReminderListState
 import com.stickly.ui.list.reminderListState
 import com.stickly.ui.list.timeToNextChange
@@ -21,8 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -37,11 +40,14 @@ import kotlinx.datetime.toLocalDateTime
 sealed interface UndoAction {
     data class Closed(val completion: Completion) : UndoAction
     data class Deleted(val deleted: DeletedReminder) : UndoAction
+    data class FolderDeleted(val deleted: DeletedFolder) : UndoAction
 }
 
 /** Что сказать в снекбаре. */
 sealed interface AppMessage {
     data class Text(val text: String) : AppMessage
+    /** [folder] = null — «Без группы». */
+    data class Moved(val folder: String?) : AppMessage
     data class Snoozed(val until: LocalDateTime, val today: LocalDate) : AppMessage
     data object Gone : AppMessage
     data object AlreadyDone : AppMessage
@@ -59,13 +65,13 @@ class AppViewModel(private val service: ReminderService) : ViewModel() {
     /** null — ещё не загружено. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val list: StateFlow<ReminderListState?> =
-        combine(service.reminders, service.history, refresh) { reminders, history, _ -> reminders to history }
-            .flatMapLatest { (reminders, history) ->
+        combine(service.reminders, service.history, service.folders, refresh) { reminders, history, folders, _ -> Triple(reminders, history, folders) }
+            .flatMapLatest { (reminders, history, folders) ->
                 flow {
                     while (currentCoroutineContext().isActive) {
                         val now = service.now()
                         val zone = service.timeZone()
-                        emit(reminderListState(reminders, history, now, zone))
+                        emit(reminderListState(reminders, history, folders, now, zone))
                         // Таймер может сработать на долю миллисекунды раньше часов — не крутимся вхолостую.
                         delay(maxOf(timeToNextChange(reminders, now, zone), 10.milliseconds))
                     }
@@ -124,6 +130,22 @@ class AppViewModel(private val service: ReminderService) : ViewModel() {
 
     fun delete(id: Long) = act { service.delete(id)?.let(::onDeleted) }
 
+    fun deleteFolder(id: Long) = act { service.deleteFolder(id)?.let { push(listOf(UndoAction.FolderDeleted(it))) } }
+
+    fun moveToFolder(reminderIds: Collection<Long>, folder: Folder?) = act {
+        post(if (service.moveToFolder(reminderIds, folder?.id)) AppMessage.Moved(folder?.name) else AppMessage.Failed)
+    }
+
+    /** null — не получилось, пользователь уже предупреждён. */
+    suspend fun saveFolder(folder: Folder): SaveFolderResult? = try {
+        service.saveFolder(folder)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        post(AppMessage.Failed)
+        null
+    }
+
     fun restore(completion: Completion) = act {
         service.undo(completion)
         // Уже вернули кнопкой «Вернуть» — в снекбаре отменять нечего.
@@ -159,6 +181,7 @@ class AppViewModel(private val service: ReminderService) : ViewModel() {
                     when (action) {
                         is UndoAction.Closed -> service.undo(action.completion)
                         is UndoAction.Deleted -> service.restoreDeleted(action.deleted)
+                        is UndoAction.FolderDeleted -> service.restoreFolder(action.deleted)
                     }
                 } catch (e: Exception) {
                     // Не вышло — возможность отменить остаётся.

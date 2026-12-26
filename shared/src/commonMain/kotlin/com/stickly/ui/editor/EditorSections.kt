@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Repeat
@@ -42,7 +43,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.stickly.core.engine.ReminderEngine
+import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Completion
+import com.stickly.core.model.Folder
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Reminder
 import com.stickly.res.Res
@@ -91,6 +94,8 @@ import com.stickly.res.editor_times
 import com.stickly.res.editor_unit_days
 import com.stickly.res.editor_unit_hours
 import com.stickly.res.editor_unit_minutes
+import com.stickly.res.group_field
+import com.stickly.res.groups_none
 import com.stickly.ui.calendar.MonthCalendar
 import com.stickly.ui.calendar.MonthChooser
 import com.stickly.ui.calendar.rememberMonthPagerState
@@ -113,6 +118,7 @@ import com.stickly.ui.format.occurrenceText
 import com.stickly.ui.format.recurrenceText
 import com.stickly.ui.format.shortDate
 import com.stickly.ui.format.timeText
+import com.stickly.ui.groups.GroupPicker
 import com.stickly.ui.list.CompletionOrder
 import com.stickly.ui.theme.SticklySizes
 import com.stickly.ui.theme.SticklySpacing
@@ -128,7 +134,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Раскрываемые строки: открыта всегда не больше чем одна. */
-internal enum class EditorSection { DATE, TIME, LEAD, REPEAT, HISTORY }
+internal enum class EditorSection { DATE, TIME, LEAD, REPEAT, FOLDER, HISTORY }
 
 @Composable
 internal fun NameIsland(form: EditorState, onChange: (EditorState) -> Unit, focusRequester: FocusRequester) {
@@ -145,8 +151,24 @@ internal fun NameIsland(form: EditorState, onChange: (EditorState) -> Unit, focu
             Modifier.focusRequester(focusRequester), ImeAction.Done,
         )
         ColorPicker(
-            form.color, { onChange(form.copy(color = it)) },
+            form.color, { onChange(form.withColor(it)) },
             Modifier.padding(start = SticklySpacing.s, end = SticklySpacing.s, bottom = SticklySpacing.m),
+        )
+    }
+}
+
+@Composable
+internal fun FolderIsland(
+    form: EditorState, folders: List<Folder>, expanded: EditorSection?, onToggle: (EditorSection) -> Unit,
+    onSelect: (Folder?) -> Unit, onCreate: suspend (Folder) -> SaveFolderResult?,
+) {
+    Island {
+        SettingRow(
+            stringResource(Res.string.group_field), icon = Icons.Rounded.Folder,
+            value = folders.firstOrNull { it.id == form.folderId }?.name ?: stringResource(Res.string.groups_none),
+            onClick = { onToggle(EditorSection.FOLDER) },
+            expanded = expanded == EditorSection.FOLDER,
+            expandedContent = { Reveal { GroupPicker(folders, form.folderId, onSelect, onCreate) } },
         )
     }
 }

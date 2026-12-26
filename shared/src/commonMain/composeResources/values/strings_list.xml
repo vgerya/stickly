@@ -3,6 +3,7 @@
 <resources>
     <string name="tab_list">Список</string>
     <string name="tab_calendar">Календарь</string>
+    <string name="tab_groups">Группы</string>
     <string name="tab_list_badge">Висит: %1$d</string>
 
     <string name="list_title">Напоминания</string>
@@ -33,12 +34,13 @@
     <string name="recovery_lost">Копии не нашлось: остались только напоминания, которые висели в шторке. Остальные придётся создать заново.</string>
     <string name="recovery_ok">Понятно</string>
 
-    <string name="search_hint">Название или заметка</string>
+    <string name="search_hint">Название, заметка или группа</string>
     <string name="search_clear">Очистить</string>
     <string name="search_empty_title">Ничего не нашлось</string>
     <string name="search_empty_text">Попробуйте другое слово.</string>
 
     <string name="actions_skip">Пропустить это повторение</string>
+    <string name="actions_move">В группу…</string>
     <string name="actions_edit">Изменить</string>
     <string name="actions_delete">Удалить</string>
 
@@ -52,6 +54,10 @@
     <string name="message_skipped_many">Пропущено повторений: %1$d</string>
     <string name="message_deleted">Напоминание удалено</string>
     <string name="message_deleted_many">Удалено: %1$d</string>
+    <string name="message_folder_deleted">Группа удалена, напоминания остались</string>
+    <string name="message_folder_deleted_many">Удалено групп: %1$d</string>
+    <string name="message_moved">Теперь в группе «%1$s»</string>
+    <string name="message_moved_out">Теперь без группы</string>
     <string name="message_gone">Напоминание уже удалено</string>
     <string name="message_already_done">Напоминание уже выполнено</string>
 </resources>

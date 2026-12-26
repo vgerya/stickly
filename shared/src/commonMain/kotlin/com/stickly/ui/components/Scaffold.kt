@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.lerp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -157,7 +159,7 @@ data class SticklyNavItem(
     val badgeDescription: String? = null,
 )
 
-/** Нижняя навигация: значок и подпись внутри одной «пилюли», выбранная залита. */
+/** Нижняя навигация: значок над подписью, выбранная вкладка залита. */
 @Composable
 fun SticklyNavigationBar(items: List<SticklyNavItem>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -167,24 +169,31 @@ fun SticklyNavigationBar(items: List<SticklyNavItem>, selectedIndex: Int, onSele
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(SticklyShapes.pill).background(SticklyTheme.colors.island)
+            Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(SticklyShapes.island).background(SticklyTheme.colors.island)
                 .padding(4.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 val fg = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
-                Row(
-                    Modifier.weight(1f).heightIn(min = 52.dp).clip(SticklyShapes.pill)
+                // Три вкладки помещаются и на 360dp с крупным шрифтом: значок над подписью, подпись ужимается сама.
+                Column(
+                    Modifier.weight(1f).heightIn(min = 56.dp).clip(SticklyShapes.fab)
                         .background(if (selected) scheme.primaryContainer else SticklyTheme.colors.island)
                         .selectable(selected, role = Role.Tab) { onSelect(index) }
-                        .padding(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(item.icon, null, Modifier.size(22.dp), tint = fg)
-                    Text(item.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if ((item.badge ?: 0) > 0) CountBadge(item.badge!!, item.badgeDescription)
+                    Box {
+                        Icon(item.icon, null, Modifier.padding(horizontal = 16.dp).size(24.dp), tint = fg)
+                        if ((item.badge ?: 0) > 0) Box(Modifier.align(Alignment.TopCenter).offset(x = 18.dp, y = (-3).dp)) { CountBadge(item.badge!!, item.badgeDescription) }
+                    }
+                    val style = MaterialTheme.typography.labelMedium
+                    BasicText(
+                        item.label, style = style.copy(color = fg, textAlign = TextAlign.Center), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+                    )
                 }
             }
         }

@@ -177,8 +177,18 @@ private fun MainList(
     }
 }
 
-private fun LazyListScope.sections(state: ReminderListState, showDone: Boolean, onToggleDone: () -> Unit, actions: ListActions) {
-    if (state.pinned.isEmpty() && state.sections.isEmpty()) item(key = "empty", contentType = "empty") {
+/**
+ * Висящие, предстоящие и выполненные. Общие для «Списка» и экрана группы.
+ *
+ * @param showFolder подписывать карточки группой.
+ * @param empty что показать, если активных нет; null — обычное пустое состояние «Списка».
+ */
+internal fun LazyListScope.sections(
+    state: ReminderListState, showDone: Boolean, onToggleDone: () -> Unit, actions: ListActions,
+    showFolder: Boolean = true, empty: (@Composable LazyItemScope.() -> Unit)? = null,
+) {
+    if (state.pinned.isEmpty() && state.sections.isEmpty() && empty != null) item(key = "empty", contentType = "empty") { empty() }
+    else if (state.pinned.isEmpty() && state.sections.isEmpty()) item(key = "empty", contentType = "empty") {
         val clear = state.done.isNotEmpty()
         EmptyState(
             stringResource(if (clear) Res.string.list_clear_title else Res.string.list_empty_title),
@@ -190,7 +200,7 @@ private fun LazyListScope.sections(state: ReminderListState, showDone: Boolean, 
         )
     }
     // Ключи висящих и предстоящих различаются: иначе список прокрутился бы вслед за выполненной карточкой.
-    items(state.pinned, key = { "pinned-${it.id}" }, contentType = { "pinned" }) { Card(it, state.today, actions) }
+    items(state.pinned, key = { "pinned-${it.id}" }, contentType = { "pinned" }) { Card(it, state.today, actions, showFolder) }
     state.sections.forEach { section ->
         item(key = section.kind.name, contentType = "header") {
             SectionHeader(
@@ -205,7 +215,7 @@ private fun LazyListScope.sections(state: ReminderListState, showDone: Boolean, 
                 Modifier.animateItem(), count = section.items.size,
             )
         }
-        items(section.items, key = { "upcoming-${it.id}" }, contentType = { "quiet" }) { Card(it, state.today, actions) }
+        items(section.items, key = { "upcoming-${it.id}" }, contentType = { "quiet" }) { Card(it, state.today, actions, showFolder) }
     }
     if (state.done.isNotEmpty()) {
         item(key = "done", contentType = "done") {
@@ -219,12 +229,12 @@ private fun LazyListScope.sections(state: ReminderListState, showDone: Boolean, 
                 )
             }
         }
-        if (showDone) items(state.done, key = { "done-${it.id}" }, contentType = { "quiet" }) { Card(it, state.today, actions) }
+        if (showDone) items(state.done, key = { "done-${it.id}" }, contentType = { "quiet" }) { Card(it, state.today, actions, showFolder) }
     }
 }
 
 @Composable
-private fun LazyItemScope.Card(item: ReminderItem, today: LocalDate, actions: ListActions) {
+private fun LazyItemScope.Card(item: ReminderItem, today: LocalDate, actions: ListActions, showFolder: Boolean = true) {
     val open = item.state != ReminderCardState.DONE
     val restore = item.restore
     ReminderCard(
@@ -236,6 +246,7 @@ private fun LazyItemScope.Card(item: ReminderItem, today: LocalDate, actions: Li
         modifier = Modifier.animateItem(),
         notes = item.notes,
         repeatText = item.recurrence?.let { recurrenceText(it, item.startDate) },
+        folderText = item.folderName.takeIf { showFolder },
         missedText = if (item.missed > 0) stringResource(Res.string.list_missed, item.missed) else null,
         onLongClick = { actions.more(item.id) },
         onDone = if (open) ({ actions.complete(item) }) else null,
