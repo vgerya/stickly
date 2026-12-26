@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recur_daily">Каждый день</string>
+    <string name="recur_weekly">Каждую неделю</string>
+    <string name="recur_monthly">Каждый месяц</string>
+    <string name="recur_yearly">Каждый год</string>
+    <string name="recur_workdays">По будням</string>
+    <plurals name="recur_every_days">
+        <item quantity="one">Каждые %1$d день</item><item quantity="few">Каждые %1$d дня</item><item quantity="many">Каждые %1$d дней</item><item quantity="other">Каждые %1$d дня</item>
+    </plurals>
+    <plurals name="recur_every_weeks">
+        <item quantity="one">Каждые %1$d неделю</item><item quantity="few">Каждые %1$d недели</item><item quantity="many">Каждые %1$d недель</item><item quantity="other">Каждые %1$d недели</item>
+    </plurals>
+    <plurals name="recur_every_months">
+        <item quantity="one">Каждые %1$d месяц</item><item quantity="few">Каждые %1$d месяца</item><item quantity="many">Каждые %1$d месяцев</item><item quantity="other">Каждые %1$d месяца</item>
+    </plurals>
+    <plurals name="recur_every_years">
+        <item quantity="one">Каждые %1$d год</item><item quantity="few">Каждые %1$d года</item><item quantity="many">Каждые %1$d лет</item><item quantity="other">Каждые %1$d года</item>
+    </plurals>
+    <!-- «Каждую неделю: пн, чт» -->
+    <string name="recur_on_weekdays">%1$s: %2$s</string>
+    <!-- «Каждый месяц, 31-го», «…, до 1 мая» -->
+    <string name="recur_joined">%1$s, %2$s</string>
+    <string name="recur_day_of_month">%1$d-го</string>
+    <string name="recur_day_month">%1$d %2$s</string>
+    <string name="recur_until">до %1$d %2$s</string>
+    <string name="recur_until_year">до %1$d %2$s %3$d</string>
+    <plurals name="recur_times">
+        <item quantity="one">всего %1$d раз</item><item quantity="few">всего %1$d раза</item><item quantity="many">всего %1$d раз</item><item quantity="other">всего %1$d раза</item>
+    </plurals>
+    <string name="recur_dates">Выбранные даты: %1$d</string>
+    <!-- Пять строк по семь дней (пн–вс): первый, второй, третий, четвёртый, последний. -->
+    <string-array name="recur_nth_weekday">
+        <item>первый понедельник</item><item>первый вторник</item><item>первая среда</item><item>первый четверг</item><item>первая пятница</item><item>первая суббота</item><item>первое воскресенье</item>
+        <item>второй понедельник</item><item>второй вторник</item><item>вторая среда</item><item>второй четверг</item><item>вторая пятница</item><item>вторая суббота</item><item>второе воскресенье</item>
+        <item>третий понедельник</item><item>третий вторник</item><item>третья среда</item><item>третий четверг</item><item>третья пятница</item><item>третья суббота</item><item>третье воскресенье</item>
+        <item>четвёртый понедельник</item><item>четвёртый вторник</item><item>четвёртая среда</item><item>четвёртый четверг</item><item>четвёртая пятница</item><item>четвёртая суббота</item><item>четвёртое воскресенье</item>
+        <item>последний понедельник</item><item>последний вторник</item><item>последняя среда</item><item>последний четверг</item><item>последняя пятница</item><item>последняя суббота</item><item>последнее воскресенье</item>
+    </string-array>
+</resources>
