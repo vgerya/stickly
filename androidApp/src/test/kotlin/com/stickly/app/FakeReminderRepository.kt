@@ -6,12 +6,13 @@ import com.stickly.core.model.DeletedReminder
 import com.stickly.core.model.Reminder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.LocalDateTime
 
-/** Хранилище в памяти для тестов экранов. */
+/** Хранилище в памяти для тестов экранов. Записи истории без группы получают собственную, равную id. */
 class FakeReminderRepository(reminders: List<Reminder> = emptyList(), history: List<Completion> = emptyList()) : ReminderRepository {
     private data class Data(val reminders: List<Reminder>, val history: List<Completion>)
 
-    private val data = MutableStateFlow(Data(reminders, history))
+    private val data = MutableStateFlow(Data(reminders, history.map { if (it.groupId == 0L) it.copy(groupId = it.id) else it }))
     private var lastId = 1000L
 
     override fun observeAll() = data.map { it.reminders }
@@ -25,18 +26,28 @@ class FakeReminderRepository(reminders: List<Reminder> = emptyList(), history: L
         return saved.id
     }
 
-    override suspend fun apply(reminder: Reminder, completion: Completion?): Long? {
-        if (get(reminder.id) == null) return null
+    override suspend fun apply(reminder: Reminder, completions: List<Completion>): List<Completion> {
+        if (get(reminder.id) == null) return emptyList()
         save(reminder)
-        val entry = completion?.copy(id = ++lastId) ?: return null
-        data.value = data.value.copy(history = data.value.history + entry)
-        return entry.id
+        val group = lastId + 1
+        val entries = completions.map { it.copy(id = ++lastId, groupId = group) }
+        data.value = data.value.copy(history = data.value.history + entries)
+        return entries
     }
 
-    override suspend fun restore(reminder: Reminder, completionId: Long): Boolean {
-        if (data.value.history.none { it.id == completionId }) return false
+    override suspend fun completionGroup(groupId: Long) =
+        data.value.history.filter { it.groupId == groupId }.sortedBy { it.occurrence }
+
+    override suspend fun hold(marks: Map<Long, LocalDateTime>) {
+        data.value = data.value.let { d ->
+            d.copy(reminders = d.reminders.map { r -> marks[r.id]?.let { r.copy(heldThrough = it) } ?: r })
+        }
+    }
+
+    override suspend fun restore(reminder: Reminder, groupId: Long): Boolean {
+        if (completionGroup(groupId).isEmpty()) return false
         save(reminder)
-        data.value = data.value.copy(history = data.value.history.filter { it.id != completionId })
+        data.value = data.value.copy(history = data.value.history.filter { it.groupId != groupId })
         return true
     }
 

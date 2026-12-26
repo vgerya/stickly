@@ -5,6 +5,7 @@ import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
 import com.stickly.core.recurrence.OccurrenceCalculator
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
@@ -18,8 +19,20 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
-/** Результат действия: новое состояние + запись в историю (если нужна). */
-data class Transition(val reminder: Reminder, val completion: Completion?)
+/** Результат «Выполнено»: новое состояние и по записи истории на каждое закрытое повторение (по возрастанию). */
+data class Transition(val reminder: Reminder, val completions: List<Completion>)
+
+/** Что показывать у висящего напоминания. Шторка, список и карточки берут это только из [ReminderEngine.pinned]. */
+data class PinnedState(
+    /** Последнее наступившее повторение — его дату и показываем. */
+    val occurrence: LocalDateTime,
+    /** Сколько более ранних повторений осталось невыполненными («пропущено: N»). */
+    val missed: Int,
+    /** Момент события [occurrence]. */
+    val eventAt: Instant,
+    /** Когда закрепилось в последний раз; свежие важнее старых. */
+    val pinnedAt: Instant,
+)
 
 enum class OccurrenceStatus { DONE, SKIPPED, OVERDUE, SNOOZED, UPCOMING }
 
@@ -34,12 +47,13 @@ data class CalendarOccurrence(
 /**
  * Чистая логика жизненного цикла. Никаких часов внутри: now/zone всегда передаются.
  *
+ * «Наступило» везде значит одно: пришёл момент закрепления, то есть событие минус leadMinutes.
  * Местное время, попавшее в DST-разрыв, сдвигается вперёд на длину разрыва; в перекрытии берётся первый из двух моментов.
  */
 object ReminderEngine {
     /**
-     * Нормализует новое ([previous] == null) или отредактированное напоминание: вычисляет next и snooze.
-     * Поля next/snoozedUntil самого [reminder] игнорируются — редактор мог открыться до «Выполнено» в шторке.
+     * Нормализует новое ([previous] == null) или отредактированное напоминание: вычисляет next, snooze и heldThrough.
+     * Поля next/snoozedUntil/heldThrough самого [reminder] игнорируются — редактор мог открыться до «Выполнено» в шторке.
      *
      * Новое:
      * - разовое — всегда startDate (дата в прошлом закрепляется сразу);
@@ -62,14 +76,18 @@ object ReminderEngine {
             createdAt = previous?.createdAt ?: reminder.createdAt,
             next = null,
             snoozedUntil = null,
+            heldThrough = null,
         )
         if (previous == null) return clean.copy(next = firstForNew(clean, now, zone).atTime(time))
         if (clean.hasSameScheduleAs(previous)) {
-            return clean.copy(next = previous.next, snoozedUntil = previous.snoozedUntil)
+            return clean.copy(
+                next = previous.next, snoozedUntil = previous.snoozedUntil, heldThrough = previous.heldThrough,
+            )
         }
         val moved = if (clean.recurrence == null) rescheduleSingle(clean, previous, now, zone)
         else clean.copy(next = rescheduleRepeating(clean, previous, now, zone)?.atTime(time))
-        return moved.copy(snoozedUntil = previous.snoozedUntil.takeIf { moved.next != null && moved.next == previous.next })
+        return if (moved.next == null || moved.next != previous.next) moved
+        else moved.copy(snoozedUntil = previous.snoozedUntil, heldThrough = previous.heldThrough)
     }
 
     private fun Reminder.hasSameScheduleAs(other: Reminder) =
@@ -109,7 +127,7 @@ object ReminderEngine {
         if (dueCount(moved, now, zone) <= maxOf(due, 1)) return first
         // Новое правило задним числом добавило бы «пропущенные» — оставляем только последнее наступившее.
         return OccurrenceCalculator.between(r.startDate, r.recurrence, first, today)
-            .last { it.atTime(r.time).toInstant(zone) <= now }
+            .last { r.triggerOf(it.atTime(r.time), zone) <= now }
     }
 
     private fun Recurrence?.withoutEnd(): Recurrence? =
@@ -124,76 +142,134 @@ object ReminderEngine {
         return date
     }
 
+    private fun Reminder.triggerOf(occurrence: LocalDateTime, zone: TimeZone): Instant =
+        occurrence.toInstant(zone) - leadMinutes.coerceAtLeast(0).minutes
+
     /** Момент закрепления: snoozedUntil, иначе next - leadMinutes; null, если выполнено. */
-    fun triggerAt(reminder: Reminder, zone: TimeZone): Instant? {
-        val next = reminder.next ?: return null
-        return reminder.snoozedUntil ?: (next.toInstant(zone) - reminder.leadMinutes.coerceAtLeast(0).minutes)
-    }
+    fun triggerAt(reminder: Reminder, zone: TimeZone): Instant? =
+        reminder.next?.let { reminder.snoozedUntil ?: reminder.triggerOf(it, zone) }
 
     /** Должно ли сейчас висеть в шторке. */
     fun isPinned(reminder: Reminder, now: Instant, zone: TimeZone): Boolean =
-        triggerAt(reminder, zone)?.let { it <= now } ?: false
+        reminder.next != null && (reminder.heldThrough != null || triggerAt(reminder, zone)!! <= now)
 
-    /**
-     * Выполнить. Закрывает текущее повторение и все накопившиеся до now;
-     * next = первое повторение, событие которого позже max(now, next). Снимает snooze.
-     */
-    fun complete(reminder: Reminder, now: Instant, zone: TimeZone, skipped: Boolean = false): Transition {
-        val current = reminder.next ?: return Transition(reminder, null)
-        // День запаса: событие «вчера» может оказаться позже now, если местные сутки пропущены целиком.
-        val from = maxOf(
-            current.date.plus(1, DateTimeUnit.DAY),
-            now.toLocalDateTime(zone).date.minus(1, DateTimeUnit.DAY),
-        )
-        // Разовое закончилось, даже если startDate позже (текущее повторение вернули из истории).
-        val next = if (reminder.recurrence == null) null else firstAfter(reminder, now, zone, from)
-        return Transition(
-            reminder.copy(next = next?.atTime(reminder.time), snoozedUntil = null),
-            Completion(
-                reminderId = reminder.id,
-                occurrence = current,
-                completedAt = now,
-                skipped = skipped,
-                snoozedUntil = reminder.snoozedUntil,
-            ),
+    /** Что показывать у висящего; null — сейчас не висит. */
+    fun pinned(reminder: Reminder, now: Instant, zone: TimeZone): PinnedState? {
+        val next = reminder.next?.takeIf { isPinned(reminder, now, zone) } ?: return null
+        val due = due(reminder, now, zone)
+        val latest = due.lastOrNull() ?: next
+        val trigger = reminder.triggerOf(latest, zone)
+        return PinnedState(
+            occurrence = latest,
+            missed = (due.size - 1).coerceAtLeast(0),
+            eventAt = latest.toInstant(zone),
+            pinnedAt = maxOf(trigger, reminder.snoozedUntil ?: trigger),
         )
     }
 
-    /** Отложить текущее повторение. Выполненное не меняется. */
-    fun snooze(reminder: Reminder, until: Instant): Reminder =
-        if (reminder.next == null) reminder else reminder.copy(snoozedUntil = until)
+    /**
+     * Запомнить, что напоминание закрепилось: после этого перевод часов назад или смена пояса его не снимут.
+     * Не висящее возвращается без изменений; при том же now повторный вызов ничего не меняет.
+     */
+    fun hold(reminder: Reminder, now: Instant, zone: TimeZone): Reminder =
+        pinned(reminder, now, zone)?.let { reminder.copy(heldThrough = it.occurrence) } ?: reminder
+
+    /** Когда состояние напоминания изменится само: закрепится, наступит событие или следующее повторение. */
+    fun nextChange(reminder: Reminder, now: Instant, zone: TimeZone): Instant? {
+        val state = pinned(reminder, now, zone) ?: return triggerAt(reminder, zone)
+        return listOfNotNull(state.eventAt, triggerAfter(reminder, state.occurrence.date, zone)).filter { it > now }.minOrNull()
+    }
+
+    private fun triggerAfter(r: Reminder, date: LocalDate, zone: TimeZone): Instant? =
+        OccurrenceCalculator.nextAfter(r.startDate, r.recurrence, date)?.let { r.triggerOf(it.atTime(r.time), zone) }
 
     /**
-     * Отмена «Выполнено»: вернуть повторение [completion] как текущее вместе с его snooze.
+     * Наступившие и не закрытые повторения, включая удержанные; пусто — next ещё не наступило.
+     *
+     * Удержание, оказавшееся намного впереди часов, — след временно убежавших вперёд часов. Висеть напоминание
+     * продолжает, но «пропущенными» повторения из будущего не считаем и «Выполнено» их не закроет.
+     */
+    private fun due(r: Reminder, now: Instant, zone: TimeZone): List<LocalDateTime> {
+        val next = r.next ?: return emptyList()
+        val held = r.heldThrough?.takeIf { r.triggerOf(it, zone) <= now + HOLD_TRUST }?.date
+        val byClock = (now + r.leadMinutes.coerceAtLeast(0).minutes).toLocalDateTime(zone).date
+        val later = if (r.recurrence == null) emptyList() else OccurrenceCalculator
+            .between(r.startDate, r.recurrence, next.date.plus(1, DateTimeUnit.DAY), maxOf(byClock, held ?: byClock))
+            .map { it.atTime(r.time) }
+            .filter { held != null && it.date <= held || r.triggerOf(it, zone) <= now }
+        return if (later.isEmpty() && r.heldThrough == null && r.triggerOf(next, zone) > now) emptyList()
+        else listOf(next) + later
+    }
+
+    /**
+     * Выполнить. Закрывает текущее повторение и все накопившиеся (наступившие и удержанные); next — следующее за ними.
+     * Ещё не наступившее закрывается одно. Снимает snooze.
+     * История: последнее закрытое — выполнено ([skipped] — пропущено), более ранние — пропущены.
+     */
+    fun complete(reminder: Reminder, now: Instant, zone: TimeZone, skipped: Boolean = false): Transition {
+        val current = reminder.next ?: return Transition(reminder, emptyList())
+        val closed = due(reminder, now, zone).ifEmpty { listOf(current) }
+        var next = if (reminder.recurrence == null) null // даже если startDate позже: повторение вернули из истории
+        else OccurrenceCalculator.nextAfter(reminder.startDate, reminder.recurrence, closed.last().date)
+        // Местные сутки могли быть пропущены целиком: повторение в них уже наступило.
+        while (next != null && reminder.triggerOf(next.atTime(reminder.time), zone) <= now) {
+            next = OccurrenceCalculator.nextAfter(reminder.startDate, reminder.recurrence, next)
+        }
+        // Самое раннее сохраняем всегда: к нему возвращает «Отменить».
+        val recorded = if (closed.size <= MAX_GROUP) closed else listOf(current) + closed.takeLast(MAX_GROUP - 1)
+        return Transition(
+            reminder.copy(next = next?.atTime(reminder.time), snoozedUntil = null, heldThrough = null),
+            recorded.map {
+                Completion(
+                    reminderId = reminder.id,
+                    occurrence = it,
+                    completedAt = now,
+                    skipped = skipped || it != closed.last(),
+                    snoozedUntil = reminder.snoozedUntil,
+                    heldThrough = reminder.heldThrough,
+                )
+            },
+        )
+    }
+
+    /**
+     * Отложить наступившее (или ближайшее, если ещё ничего не наступило). Следующее повторение отсрочка не глушит:
+     * snoozedUntil результата — фактический срок, не позже закрепления следующего повторения. Выполненное не меняется.
+     */
+    fun snooze(reminder: Reminder, until: Instant, now: Instant, zone: TimeZone): Reminder {
+        val next = reminder.next ?: return reminder
+        val latest = due(reminder, now, zone).lastOrNull() ?: next
+        val limit = triggerAfter(reminder, latest.date, zone) ?: until
+        return reminder.copy(snoozedUntil = minOf(until, limit), heldThrough = null)
+    }
+
+    /**
+     * Отмена «Выполнено»: вернуть повторения [group] (записи одного groupId) вместе с прежними snooze и удержанием.
      * Если текущим уже стало более раннее повторение, оно и остаётся; разовое, которое после выполнения
      * перепланировали, не откатывается на старую дату.
      */
-    fun restore(reminder: Reminder, completion: Completion): Reminder {
+    fun restore(reminder: Reminder, group: List<Completion>): Reminder {
+        val first = group.minByOrNull { it.occurrence } ?: return reminder
         val next = reminder.next
-        val keep = next != null && (reminder.recurrence == null || next <= completion.occurrence)
-        return if (keep) reminder
-        else reminder.copy(next = completion.occurrence, snoozedUntil = completion.snoozedUntil)
+        val keep = next != null && (reminder.recurrence == null || next <= first.occurrence)
+        return if (keep) reminder else reminder.copy(
+            next = first.occurrence,
+            snoozedUntil = first.snoozedUntil,
+            heldThrough = listOfNotNull(first.heldThrough, reminder.heldThrough).maxOrNull(),
+        )
     }
 
-    /**
-     * Сколько повторений накопилось невыполненными к now, включая текущее (0 — ещё не наступило).
-     * Закреплённое заранее (leadMinutes) считается за одно.
-     */
+    /** Сколько повторений накопилось невыполненными к now, включая текущее (0 — ещё не наступило). Считает и у отложенного. */
     fun dueCount(reminder: Reminder, now: Instant, zone: TimeZone): Int {
-        val next = reminder.next ?: return 0
-        if (next.toInstant(zone) > now) {
-            return if (isPinned(reminder, now, zone) || isPinned(reminder.copy(snoozedUntil = null), now, zone)) 1 else 0
-        }
-        return 1 + accumulated(reminder, next, now, zone).size
+        val due = due(reminder, now, zone).size
+        return if (due == 0 && isPinned(reminder, now, zone)) 1 else due
     }
 
-    /** Наступившие к now повторения после текущего. */
-    private fun accumulated(r: Reminder, next: LocalDateTime, now: Instant, zone: TimeZone): List<LocalDate> {
-        if (r.recurrence == null) return emptyList()
-        return OccurrenceCalculator
-            .between(r.startDate, r.recurrence, next.date.plus(1, DateTimeUnit.DAY), now.toLocalDateTime(zone).date)
-            .filter { it.atTime(r.time).toInstant(zone) <= now }
-    }
+    /** Насколько вперёд часов удержанию ещё верим: перевод часов и смена поясов укладываются с запасом. */
+    private val HOLD_TRUST = 2.days
+
+    /** Предел записей истории на одно «Выполнено». */
+    private const val MAX_GROUP = 100
 
     /**
      * Прошлое — из истории, текущее — overdue/snoozed, будущее — проекция правила. Сортировка по at.
@@ -222,10 +298,13 @@ object ReminderEngine {
                 CalendarOccurrence(r, it.occurrence, it.occurrence, status)
             }
         val open = if (next == null) emptyList() else {
+            val due = due(r, now, zone).toSet()
+            // Удержанное просрочено, даже если часы перевели назад; закреплённое заранее — ещё нет.
             fun status(at: LocalDateTime) =
-                if (at.toInstant(zone) <= now) OccurrenceStatus.OVERDUE else OccurrenceStatus.UPCOMING
+                if (at.toInstant(zone) <= now || at in due && r.triggerOf(at, zone) > now) OccurrenceStatus.OVERDUE
+                else OccurrenceStatus.UPCOMING
 
-            val snooze = r.snoozedUntil?.takeIf { it > now }
+            val snooze = r.snoozedUntil?.takeIf { !isPinned(r, now, zone) }
             val current = if (snooze != null) {
                 CalendarOccurrence(r, next, snooze.toLocalDateTime(zone), OccurrenceStatus.SNOOZED)
             } else CalendarOccurrence(r, next, next, status(next))

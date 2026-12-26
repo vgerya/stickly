@@ -1,6 +1,6 @@
 -- Местные дата и время хранятся числами без пояса:
 -- start_date — дни от 1970-01-01, time_of_day — секунды от полуночи,
--- next_at и occurrence_at — секунды от 1970-01-01T00:00 по местным часам.
+-- next_at, held_through и occurrence_at — секунды от 1970-01-01T00:00 по местным часам.
 -- snoozed_until, completed_at, created_at — настоящие моменты, миллисекунды UTC.
 CREATE TABLE reminder (
   id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -14,6 +14,7 @@ CREATE TABLE reminder (
   recurrence TEXT,
   next_at INTEGER,
   snoozed_until INTEGER,
+  held_through INTEGER,
   created_at INTEGER NOT NULL
 );
 
@@ -23,11 +24,15 @@ CREATE TABLE completion (
   occurrence_at INTEGER NOT NULL,
   completed_at INTEGER NOT NULL,
   skipped INTEGER NOT NULL,
-  snoozed_until INTEGER
+  snoozed_until INTEGER,
+  held_through INTEGER,
+  -- id первой записи группы: одно «Выполнено» закрывает несколько повторений
+  group_id INTEGER NOT NULL
 );
 
 CREATE INDEX reminder_next ON reminder(next_at);
 CREATE INDEX completion_reminder ON completion(reminder_id);
+CREATE INDEX completion_group ON completion(group_id);
 CREATE INDEX completion_completed ON completion(completed_at);
 
 selectAll:
@@ -40,15 +45,18 @@ exists:
 SELECT EXISTS(SELECT 1 FROM reminder WHERE id = ?);
 
 insertReminder:
-INSERT INTO reminder(id, title, notes, color, start_date, time_of_day, all_day, lead_minutes, recurrence, next_at, snoozed_until, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO reminder(id, title, notes, color, start_date, time_of_day, all_day, lead_minutes, recurrence, next_at, snoozed_until, held_through, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateReminder:
 UPDATE reminder SET
   title = :title, notes = :notes, color = :color, start_date = :start_date, time_of_day = :time_of_day,
   all_day = :all_day, lead_minutes = :lead_minutes, recurrence = :recurrence, next_at = :next_at,
-  snoozed_until = :snoozed_until, created_at = :created_at
+  snoozed_until = :snoozed_until, held_through = :held_through, created_at = :created_at
 WHERE id = :id;
+
+hold:
+UPDATE reminder SET held_through = ? WHERE id = ?;
 
 deleteReminder:
 DELETE FROM reminder WHERE id = ?;
@@ -59,15 +67,21 @@ SELECT * FROM completion ORDER BY completed_at DESC, id DESC;
 selectHistoryOf:
 SELECT * FROM completion WHERE reminder_id = ? ORDER BY id;
 
-completionExists:
-SELECT EXISTS(SELECT 1 FROM completion WHERE id = ? AND reminder_id = ?);
+selectGroup:
+SELECT * FROM completion WHERE group_id = ? ORDER BY occurrence_at, id;
+
+groupExists:
+SELECT EXISTS(SELECT 1 FROM completion WHERE group_id = ? AND reminder_id = ?);
 
 insertCompletion:
-INSERT INTO completion(id, reminder_id, occurrence_at, completed_at, skipped, snoozed_until)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO completion(id, reminder_id, occurrence_at, completed_at, skipped, snoozed_until, held_through, group_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
-deleteCompletion:
-DELETE FROM completion WHERE id = ?;
+assignGroup:
+UPDATE completion SET group_id = :group WHERE reminder_id = :reminder AND id >= :group;
+
+deleteGroup:
+DELETE FROM completion WHERE group_id = ?;
 
 lastInsertId:
 SELECT last_insert_rowid();
