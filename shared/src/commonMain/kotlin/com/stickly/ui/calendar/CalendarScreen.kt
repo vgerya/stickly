@@ -224,18 +224,20 @@ private fun OccurrenceCard(
 ) {
     val reminder = item.reminder
     val isCurrent = item.occurrence == reminder.next && !item.isClosed
-    val due = if (item.status == OccurrenceStatus.OVERDUE) ReminderEngine.dueCount(reminder, now, zone) else 0
+    val pinned = if (item.isClosed) null else ReminderEngine.pinned(reminder, now, zone)
+    // Счётчик — на той же карточке, что в списке и шторке: на последнем наступившем повторении.
+    val missed = pinned?.takeIf { it.occurrence == item.occurrence }?.missed ?: 0
     val state = when {
         item.isClosed -> ReminderCardState.DONE
-        due > 1 -> ReminderCardState.OVERDUE
+        missed > 0 -> ReminderCardState.OVERDUE
         item.status == OccurrenceStatus.OVERDUE -> ReminderCardState.PINNED
         // Повешено заранее: событие ещё впереди, но листок уже в шторке.
-        isCurrent && ReminderEngine.isPinned(reminder, now, zone) -> ReminderCardState.PINNED
+        pinned?.occurrence == item.occurrence -> ReminderCardState.PINNED
         item.status == OccurrenceStatus.SNOOZED -> ReminderCardState.SNOOZED
         else -> ReminderCardState.UPCOMING
     }
     // Действия относятся к текущему повторению; у будущих их нет.
-    val actionable = isCurrent || item.status == OccurrenceStatus.OVERDUE
+    val actionable = isCurrent || pinned?.occurrence == item.occurrence || item.status == OccurrenceStatus.OVERDUE
     ReminderCard(
         title = reminder.title,
         timeText = when {
@@ -249,7 +251,7 @@ private fun OccurrenceCard(
         onClick = { onOpen(reminder.id) },
         notes = reminder.notes,
         repeatText = reminder.recurrence?.let { recurrenceText(it, reminder.startDate) },
-        missedText = if (due > 1) stringResource(Res.string.calendar_missed, due - 1) else null,
+        missedText = if (missed > 0) stringResource(Res.string.calendar_missed, missed) else null,
         onLongClick = { onActions(reminder.id) },
         onDone = if (actionable) onDone else null,
         onSnooze = if (actionable) ({ onSnooze(reminder.id) }) else null,

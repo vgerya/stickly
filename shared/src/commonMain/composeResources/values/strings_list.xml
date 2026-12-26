@@ -28,6 +28,11 @@
     <string name="list_clear_text">Новых напоминаний нет.</string>
     <string name="list_create">Создать напоминание</string>
 
+    <string name="recovery_title">Данные были повреждены</string>
+    <string name="recovery_restored">Напоминания восстановлены из копии. Последние изменения могли пропасть — проверьте список.</string>
+    <string name="recovery_lost">Копии не нашлось: остались только напоминания, которые висели в шторке. Остальные придётся создать заново.</string>
+    <string name="recovery_ok">Понятно</string>
+
     <string name="search_hint">Название или заметка</string>
     <string name="search_clear">Очистить</string>
     <string name="search_empty_title">Ничего не нашлось</string>

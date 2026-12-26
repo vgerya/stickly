@@ -222,6 +222,7 @@ private fun Tabs(
     list: ReminderListState?, issues: List<ReliabilityIssue>, saved: SaveableStateHolder, onBarHeight: (Int) -> Unit,
 ) {
     val pinned = list?.pinned?.size ?: 0
+    val recovery by vm.recovery.collectAsStateWithLifecycle()
     val actions = remember(vm, nav, bridge) {
         object : ListActions {
             override fun open(id: Long) = nav.openEditor(id)
@@ -231,6 +232,7 @@ private fun Tabs(
             override fun more(id: Long) { nav.sheet = Sheet(Sheet.Kind.ACTIONS, id) }
             override fun restore(completion: Completion) = vm.restore(completion)
             override fun settings() = nav.openSettings()
+            override fun acknowledgeRecovery() = vm.acknowledgeRecovery()
             override fun fix(issue: ReliabilityIssue) = bridge.fix(issue)
         }
     }
@@ -250,7 +252,7 @@ private fun Tabs(
     ) { inner ->
         saved.SaveableStateProvider(nav.tab.name) {
             when (nav.tab) {
-                Tab.LIST -> ListScreen(list, issues.minOrNull(), actions, Modifier.padding(inner).consumeWindowInsets(inner))
+                Tab.LIST -> ListScreen(list, issues.minOrNull(), recovery, actions, Modifier.padding(inner).consumeWindowInsets(inner))
                 Tab.CALENDAR -> Box(Modifier.consumeWindowInsets(inner)) {
                     CalendarScreen(
                         service, PaddingValues(bottom = inner.calculateBottomPadding()),

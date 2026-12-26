@@ -3,6 +3,7 @@ package com.stickly.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import com.stickly.core.data.StorageRecovery
 import com.stickly.core.engine.ReminderService
 import com.stickly.core.model.Completion
 import com.stickly.core.model.DeletedReminder
@@ -85,6 +86,11 @@ class AppViewModel(private val service: ReminderService) : ViewModel() {
     private val board = MutableStateFlow(Board())
     val message: StateFlow<PostedMessage?> = board.map { it.shown }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** База была повреждена: сообщение висит, пока его не закроют. */
+    val recovery: StateFlow<StorageRecovery?> = service.recovery
+
+    fun acknowledgeRecovery() = act { service.acknowledgeRecovery() }
+
     /** Приложение вернулось на экран: время, пояс и дата могли измениться. */
     fun onResume() = refresh.update { it + 1 }
 
@@ -106,18 +112,13 @@ class AppViewModel(private val service: ReminderService) : ViewModel() {
         act { service.complete(id, skipped, occurrence)?.let(::onCompleted) }
 
     fun snooze(id: Long, occurrence: LocalDateTime?, until: Instant) = act {
-        val current = service.get(id)
-        when {
-            current == null -> post(AppMessage.Gone)
-            // Пока лист был открыт, повторение закрыли из шторки: следующее не трогаем.
-            current.next == null || current.next != occurrence -> post(AppMessage.AlreadyDone)
-            else -> {
-                service.snooze(id, until)
-                // Ядро может вернуть листок раньше, чем просили, — говорим, как вышло на самом деле.
-                val actual = service.get(id)?.snoozedUntil ?: until
-                val zone = service.timeZone()
-                post(AppMessage.Snoozed(actual.toLocalDateTime(zone), service.now().toLocalDateTime(zone).date))
-            }
+        // Листок может вернуться раньше, чем просили (к следующему повторению), — говорим, как вышло на самом деле.
+        // null — пока лист был открыт, повторение закрыли из шторки: следующее не трогаем.
+        val actual = service.snooze(id, until, occurrence)
+        if (actual == null) post(if (service.get(id) == null) AppMessage.Gone else AppMessage.AlreadyDone)
+        else {
+            val zone = service.timeZone()
+            post(AppMessage.Snoozed(actual.toLocalDateTime(zone), service.now().toLocalDateTime(zone).date))
         }
     }
 
