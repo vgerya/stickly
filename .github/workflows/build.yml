@@ -18,7 +18,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
       - name: Tests
-        run: ./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+        run: ./gradlew :shared:verifySqlDelightMigration :shared:testDebugUnitTest :androidApp:testDebugUnitTest
       - name: Debug APK
         run: ./gradlew :androidApp:assembleDebug
       # Неподписанный: R8 и сжатие ресурсов проверяются в каждой сборке, а не впервые при выпуске.

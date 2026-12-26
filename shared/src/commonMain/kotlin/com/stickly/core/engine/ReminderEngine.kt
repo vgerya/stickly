@@ -125,11 +125,10 @@ object ReminderEngine {
             ?: return current.takeIf { due > 0 }
         val moved = r.copy(next = first.atTime(r.time))
         if (dueCount(moved, now, zone) <= maxOf(due, 1)) return first
-        // Новое правило задним числом добавило бы «пропущенные» — оставляем только последнее наступившее.
-        // «Заранее» закрепляет и завтрашние, поэтому граница — не сегодня, а now + leadMinutes.
-        val byClock = (now + r.leadMinutes.minutes).toLocalDateTime(zone).date
-        return OccurrenceCalculator.between(r.startDate, r.recurrence, first, byClock)
-            .lastOrNull { r.triggerOf(it.atTime(r.time), zone) <= now } ?: first
+        // Новое правило задним числом добавило бы «пропущенные» — из уже прошедших оставляем только последнее.
+        // Закреплённые заранее, но ещё не прошедшие не отбрасываем: первое из них и есть текущее.
+        return OccurrenceCalculator.between(r.startDate, r.recurrence, first, today)
+            .lastOrNull { it.atTime(r.time).toInstant(zone) <= now } ?: first
     }
 
     private fun Recurrence?.withoutEnd(): Recurrence? =
@@ -180,6 +179,17 @@ object ReminderEngine {
     fun nextChange(reminder: Reminder, now: Instant, zone: TimeZone): Instant? {
         val state = pinned(reminder, now, zone) ?: return triggerAt(reminder, zone)
         return listOfNotNull(state.eventAt, triggerAfter(reminder, state.occurrence.date, zone)).filter { it > now }.minOrNull()
+    }
+
+    /**
+     * Ближайшее событие, которое ещё впереди и сейчас не висит: у ожидающего — срок отсрочки или само событие,
+     * у висящего повторяющегося — следующее повторение после показанного. null — ждать нечего.
+     */
+    fun upcomingAt(reminder: Reminder, now: Instant, zone: TimeZone): Instant? {
+        val next = reminder.next ?: return null
+        val shown = pinned(reminder, now, zone) ?: return reminder.snoozedUntil ?: next.toInstant(zone)
+        return OccurrenceCalculator.nextAfter(reminder.startDate, reminder.recurrence, shown.occurrence.date)
+            ?.takeIf { reminder.recurrence != null }?.atTime(reminder.time)?.toInstant(zone)
     }
 
     private fun triggerAfter(r: Reminder, date: LocalDate, zone: TimeZone): Instant? =

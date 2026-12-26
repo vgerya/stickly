@@ -14,9 +14,9 @@ data class FolderSummary(
     /** Сколько не выполнено всего, вместе с висящими. */
     val active: Int,
     val done: Int,
-    /** Ближайшее из ещё не висящих. */
+    /** Чьё событие ближайшее; может и висеть — тогда речь о его следующем повторении. */
     val next: Reminder?,
-    /** Когда [next] закрепится. */
+    /** Момент этого события (или срок отсрочки) — тот же, что в списке, календаре и виджете. */
     val nextAt: Instant?,
 )
 
@@ -41,12 +41,12 @@ object FolderOverview {
 
     private fun summary(folder: Folder?, reminders: List<Reminder>, now: Instant, zone: TimeZone): FolderSummary {
         val active = reminders.filter { it.next != null }
-        val (pinned, waiting) = active.partition { ReminderEngine.isPinned(it, now, zone) }
-        val next = waiting.map { it to ReminderEngine.triggerAt(it, zone)!! }
+        val pinned = active.count { ReminderEngine.isPinned(it, now, zone) }
+        val next = active.mapNotNull { r -> ReminderEngine.upcomingAt(r, now, zone)?.let { r to it } }
             .minWithOrNull(compareBy({ it.second }, { it.first.id }))
         return FolderSummary(
             folder = folder,
-            pinned = pinned.size,
+            pinned = pinned,
             active = active.size,
             done = reminders.size - active.size,
             next = next?.first,

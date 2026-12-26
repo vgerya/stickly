@@ -43,8 +43,22 @@ class FolderAndWidgetTest {
         assertEquals(listOf(3, 2, 1, 0, 0, 1), s.map { it.active })
         assertEquals(listOf(0, 1, 0, 0, 0, 1), s.map { it.done })
         assertEquals(listOf<Long?>(6, 1, 4, null, null, null), s.map { it.next?.id })
-        assertEquals(at("2026-03-29T09:00"), s[2].nextAt)
+        assertEquals(at("2026-03-29T10:00"), s[2].nextAt) // само событие, а не закрепление за час
         assertNull(s[3].nextAt)
+    }
+
+    @Test fun nextIncludesRepeatOfPinned() {
+        val daily = com.stickly.core.model.Recurrence.Rule(com.stickly.core.model.Frequency.DAILY)
+        val vitamins = r(1, "2026-03-28T09:00", 1).copy(recurrence = daily)
+        val alone = FolderOverview.summaries(listOf(Folder(1, "Здоровье")), listOf(vitamins), now, zone).single()
+        assertEquals(1, alone.pinned)
+        assertEquals(at("2026-03-29T09:00"), alone.nextAt)
+        val both = FolderOverview.summaries(
+            listOf(Folder(1, "Здоровье")), listOf(vitamins, r(2, "2026-03-30T10:00", 1)), now, zone,
+        ).single()
+        assertEquals(1L, both.next?.id)
+        val single = FolderOverview.summaries(listOf(Folder(1, "А")), listOf(r(3, "2026-03-28T09:00", 1)), now, zone).single()
+        assertNull(single.next)
     }
 
     @Test fun looseGroupOnlyWhenNotEmpty() {
