@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.util.Log
 import com.stickly.app.platform.ReminderNotifications
 import com.stickly.app.platform.WakeScheduler
+import com.stickly.app.widget.HomeWidgets
 import com.stickly.ui.PlatformBridge
 import com.stickly.ui.ReliabilityIssue
 
@@ -27,6 +28,9 @@ class AndroidPlatformBridge(
 
     override val appVersion: String?
         get() = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+
+    override val canAddWidget: Boolean get() = HomeWidgets.canPin(context)
+    override fun addWidget() = HomeWidgets.pin(context)
 
     override fun reliabilityIssues(): List<ReliabilityIssue> = buildList {
         if (!notifications.canPost()) add(ReliabilityIssue.NOTIFICATIONS_DISABLED)

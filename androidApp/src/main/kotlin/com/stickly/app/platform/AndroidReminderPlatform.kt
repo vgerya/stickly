@@ -18,12 +18,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 
+/** Виджеты на главном экране. Второстепенны: их сбой не должен мешать шторке. */
+interface Widgets {
+    /** Дёшево: спрашивается до шторки, при каждой сверке. */
+    fun exist(): Boolean
+    /** Когда содержимое устареет само по себе — в полночь. */
+    fun staleAt(now: Instant, zone: TimeZone): Instant
+    suspend fun update(reminders: List<Reminder>, now: Instant, zone: TimeZone)
+}
+
 /** Приводит шторку и будильники к состоянию базы. Вызывается под мьютексом ReminderService. */
 class AndroidReminderPlatform(
     context: Context,
     private val clock: Clock = Clock.System,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val widgets: Widgets? = null,
 ) : ReminderPlatform {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val notifications = ReminderNotifications(context)
@@ -48,14 +58,18 @@ class AndroidReminderPlatform(
     /** Ничего не бросает: к этому моменту данные сохранены, а сбой шторки чинит повторная сверка. */
     override suspend fun sync(reminders: List<Reminder>) = withContext(dispatcher) {
         val now = clock.now()
+        val zone = zone()
+        val shown = widgets?.takeIf { quietly("проверить виджеты") { it.exist() } == true }
         try {
-            val snapshot = ShadeSnapshot.of(reminders, now, zone()) { id, e ->
+            val snapshot = ShadeSnapshot.of(reminders, now, zone) { id, e ->
                 Log.e(TAG, "Не удалось рассчитать напоминание $id", e)
             }
+            val stale = shown?.let { quietly("узнать срок виджета") { it.staleAt(now, zone) } }
             // Сначала будильник: что бы ни случилось со шторкой, следующее пробуждение уже назначено.
             val alarmFailure = runCatching {
                 wakes.schedule(
-                    snapshot.nextWake, now, hanging = snapshot.pinned.isNotEmpty() || snapshot.unresolved.isNotEmpty(),
+                    listOfNotNull(snapshot.nextWake, stale).minOrNull(), now,
+                    hanging = snapshot.pinned.isNotEmpty() || snapshot.unresolved.isNotEmpty(),
                 )
             }.exceptionOrNull()
             if (notifications.canPost()) updateShade(reminders, snapshot, now)
@@ -65,6 +79,18 @@ class AndroidReminderPlatform(
         } catch (e: Exception) {
             syncFailed(e)
         }
+        // Строго после шторки: возврат уведомления не ждёт виджет.
+        if (shown != null) quietly("обновить виджет") { shown.update(reminders, now, zone) }
+        Unit
+    }
+
+    private inline fun <T> quietly(what: String, block: () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "Не удалось $what", e)
+        null
     }
 
     private suspend fun updateShade(

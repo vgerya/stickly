@@ -6,6 +6,7 @@ import android.util.Log
 import com.stickly.app.platform.AndroidReminderPlatform
 import com.stickly.app.platform.NotificationActions
 import com.stickly.app.platform.WakeScheduler
+import com.stickly.app.widget.HomeWidgets
 import com.stickly.core.data.ReminderRepository
 import com.stickly.core.data.createReminderRepository
 import com.stickly.core.engine.ReminderService
@@ -34,8 +35,9 @@ open class SticklyApplication : Application() {
     val graph: AppGraph by lazy { createGraph() }
 
     protected open fun createGraph(): AppGraph {
-        val platform = AndroidReminderPlatform(this)
-        return AppGraph(ReminderService(createRepository(this), platform), platform)
+        val repository = createRepository(this)
+        val platform = AndroidReminderPlatform(this, widgets = HomeWidgets(this, repository::getFolders))
+        return AppGraph(ReminderService(repository, platform), platform)
     }
 
     /** Точка подключения хранилища. */
