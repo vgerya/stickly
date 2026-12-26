@@ -54,19 +54,31 @@ internal class SqlReminderRepository(
         }
     }
 
-    override suspend fun apply(reminder: Reminder, completion: Completion?): Long? = transaction {
-        if (!q.exists(reminder.id).executeAsOne()) return@transaction null
+    override suspend fun apply(reminder: Reminder, completions: List<Completion>): List<Completion> = transaction {
+        if (!q.exists(reminder.id).executeAsOne()) return@transaction emptyList()
         update(reminder)
-        completion?.let {
-            insert(it.copy(reminderId = reminder.id), null)
-            q.lastInsertId().executeAsOne()
+        val saved = completions.map {
+            val entry = it.copy(reminderId = reminder.id)
+            insert(entry, null)
+            entry.copy(id = q.lastInsertId().executeAsOne())
         }
+        // id никогда не переиспользуются, поэтому id первой записи годится в номера группы.
+        val group = saved.firstOrNull()?.id ?: return@transaction emptyList()
+        q.assignGroup(group = group, reminder = reminder.id)
+        saved.map { it.copy(groupId = group) }
     }
 
-    override suspend fun restore(reminder: Reminder, completionId: Long): Boolean = transaction {
-        val exists = q.completionExists(completionId, reminder.id).executeAsOne()
+    override suspend fun completionGroup(groupId: Long): List<Completion> =
+        withContext(dispatcher) { q.selectGroup(groupId, ::toCompletion).executeAsList() }
+
+    override suspend fun hold(marks: Map<Long, LocalDateTime>) = transaction {
+        marks.forEach { (id, through) -> q.hold(through.toLocalSeconds(), id) }
+    }
+
+    override suspend fun restore(reminder: Reminder, groupId: Long): Boolean = transaction {
+        val exists = q.groupExists(groupId, reminder.id).executeAsOne()
         if (exists) {
-            q.deleteCompletion(completionId)
+            q.deleteGroup(groupId)
             update(reminder)
         }
         exists
@@ -96,7 +108,8 @@ internal class SqlReminderRepository(
         q.insertReminder(
             id, r.title, r.notes, r.color.name, r.startDate.toEpochDays(), r.time.toSecondOfDay().toLong(),
             r.allDay.toLong(), r.leadMinutes.toLong(), r.recurrence?.let(RecurrenceCodec::encode),
-            r.next?.toLocalSeconds(), r.snoozedUntil?.toEpochMilliseconds(), r.createdAt.toEpochMilliseconds(),
+            r.next?.toLocalSeconds(), r.snoozedUntil?.toEpochMilliseconds(), r.heldThrough?.toLocalSeconds(),
+            r.createdAt.toEpochMilliseconds(),
         )
     }
 
@@ -106,14 +119,14 @@ internal class SqlReminderRepository(
             time_of_day = r.time.toSecondOfDay().toLong(), all_day = r.allDay.toLong(),
             lead_minutes = r.leadMinutes.toLong(), recurrence = r.recurrence?.let(RecurrenceCodec::encode),
             next_at = r.next?.toLocalSeconds(), snoozed_until = r.snoozedUntil?.toEpochMilliseconds(),
-            created_at = r.createdAt.toEpochMilliseconds(), id = r.id,
+            held_through = r.heldThrough?.toLocalSeconds(), created_at = r.createdAt.toEpochMilliseconds(), id = r.id,
         )
     }
 
     private fun insert(c: Completion, id: Long?) {
         q.insertCompletion(
             id, c.reminderId, c.occurrence.toLocalSeconds(), c.completedAt.toEpochMilliseconds(),
-            c.skipped.toLong(), c.snoozedUntil?.toEpochMilliseconds(),
+            c.skipped.toLong(), c.snoozedUntil?.toEpochMilliseconds(), c.heldThrough?.toLocalSeconds(), c.groupId,
         )
     }
 }
@@ -127,7 +140,7 @@ private fun localDateTime(seconds: Long): LocalDateTime = Instant.fromEpochSecon
 
 private fun toReminder(
     id: Long, title: String, notes: String, color: String, startDate: Long, timeOfDay: Long, allDay: Long,
-    leadMinutes: Long, recurrence: String?, nextAt: Long?, snoozedUntil: Long?, createdAt: Long,
+    leadMinutes: Long, recurrence: String?, nextAt: Long?, snoozedUntil: Long?, heldThrough: Long?, createdAt: Long,
 ) = Reminder(
     id = id,
     title = title,
@@ -140,11 +153,13 @@ private fun toReminder(
     recurrence = RecurrenceCodec.decode(recurrence),
     next = nextAt?.let(::localDateTime),
     snoozedUntil = snoozedUntil?.let(Instant::fromEpochMilliseconds),
+    heldThrough = heldThrough?.let(::localDateTime),
     createdAt = Instant.fromEpochMilliseconds(createdAt),
 )
 
 private fun toCompletion(
     id: Long, reminderId: Long, occurrenceAt: Long, completedAt: Long, skipped: Long, snoozedUntil: Long?,
+    heldThrough: Long?, groupId: Long,
 ) = Completion(
     id = id,
     reminderId = reminderId,
@@ -152,4 +167,6 @@ private fun toCompletion(
     completedAt = Instant.fromEpochMilliseconds(completedAt),
     skipped = skipped != 0L,
     snoozedUntil = snoozedUntil?.let(Instant::fromEpochMilliseconds),
+    heldThrough = heldThrough?.let(::localDateTime),
+    groupId = groupId,
 )

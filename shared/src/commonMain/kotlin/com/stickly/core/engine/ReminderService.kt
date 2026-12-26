@@ -1,6 +1,7 @@
 package com.stickly.core.engine
 
 import com.stickly.core.data.ReminderRepository
+import com.stickly.core.data.StorageRecovery
 import com.stickly.core.model.Completion
 import com.stickly.core.model.DeletedReminder
 import com.stickly.core.model.Reminder
@@ -8,6 +9,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -17,6 +19,12 @@ import kotlinx.datetime.TimeZone
 /** Порт к платформе: привести шторку и будильники в соответствие с состоянием. Идемпотентен. */
 fun interface ReminderPlatform {
     suspend fun sync(reminders: List<Reminder>)
+
+    /** Напоминания, которые сейчас видны в шторке, — последняя надежда, когда база погибла. */
+    suspend fun hanging(): List<Reminder> = emptyList()
+
+    /** Данные сохранены, но сверить с ними шторку не вышло: назначить повтор. */
+    fun syncFailed(cause: Exception) {}
 }
 
 /** Единственная точка изменения данных: и UI, и кнопки уведомления ходят только сюда. */
@@ -31,6 +39,11 @@ class ReminderService(
     val reminders: Flow<List<Reminder>> = repository.observeAll()
     val history: Flow<List<Completion>> = repository.observeHistory()
 
+    /** Не null — показать сообщение о пострадавшей базе; закрыли — [acknowledgeRecovery]. */
+    val recovery: StateFlow<StorageRecovery?> get() = repository.recovery
+
+    suspend fun acknowledgeRecovery() = repository.acknowledgeRecovery()
+
     fun now(): Instant = clock.now()
     fun timeZone(): TimeZone = zone()
 
@@ -43,7 +56,8 @@ class ReminderService(
     }
 
     /**
-     * Возвращает запись истории (с id) для «Отменить», null — нечего выполнять.
+     * Закрывает и всё накопившееся. Возвращает запись о последнем повторении — её groupId достаточно для [undo];
+     * null — нечего выполнять.
      * [occurrence] — какое повторение видел пользователь (reminder.next): если текущее уже другое,
      * ничего не делаем. Так двойное нажатие в шторке не закроет заодно следующее повторение.
      */
@@ -51,19 +65,24 @@ class ReminderService(
         val current = repository.get(id)?.takeIf { it.next != null } ?: return@mutate null
         if (occurrence != null && occurrence != current.next) return@mutate null
         val t = ReminderEngine.complete(current, clock.now(), zone(), skipped)
-        val historyId = repository.apply(t.reminder, t.completion)
-        if (historyId == null) null else t.completion?.copy(id = historyId)
+        repository.apply(t.reminder, t.completions).lastOrNull()
     }
 
-    suspend fun snooze(id: Long, until: Instant) = mutate {
-        repository.get(id)?.takeIf { it.next != null }?.let { repository.apply(ReminderEngine.snooze(it, until), null) }
-        Unit
+    /**
+     * Отложить. Возвращает фактический срок — его и показывать: он может оказаться раньше [until],
+     * если следующее повторение наступит раньше. null — откладывать нечего (или [occurrence] уже не текущее).
+     */
+    suspend fun snooze(id: Long, until: Instant, occurrence: LocalDateTime? = null): Instant? = mutate {
+        val current = repository.get(id)?.takeIf { it.next != null } ?: return@mutate null
+        if (occurrence != null && occurrence != current.next) return@mutate null
+        ReminderEngine.snooze(current, until, clock.now(), zone()).also { repository.apply(it) }.snoozedUntil
     }
 
-    /** Отмена «Выполнено». Повторный вызов с той же записью безвреден. */
+    /** Отмена «Выполнено»: возвращает всё, что закрыло то же нажатие. Повторный вызов безвреден. */
     suspend fun undo(completion: Completion) = mutate {
-        repository.get(completion.reminderId)?.let {
-            repository.restore(ReminderEngine.restore(it, completion), completion.id)
+        val group = repository.completionGroup(completion.groupId)
+        repository.get(completion.reminderId)?.takeIf { group.isNotEmpty() }?.let {
+            repository.restore(ReminderEngine.restore(it, group), completion.groupId)
         }
         Unit
     }
@@ -79,6 +98,39 @@ class ReminderService(
 
     /** Начатое изменение доводится до шторки, даже если экран, который его вызвал, уже закрыт. */
     private suspend fun <T> mutate(block: suspend () -> T): T = mutex.withLock {
-        withContext(NonCancellable) { block().also { platform.sync(repository.getAll()) } }
+        withContext(NonCancellable) {
+            salvageIfNeeded()
+            val result = try {
+                block()
+            } catch (e: Exception) {
+                // База погибла прямо во время записи и уже заменена: возвращаем висевшее и повторяем.
+                if (!salvageIfNeeded()) throw e
+                block()
+            }
+            // Данные уже сохранены: сбой шторки не должен выглядеть как ошибка сохранения.
+            try { reconcile() } catch (e: Exception) { platform.syncFailed(e) }
+            result
+        }
+    }
+
+    private suspend fun salvageIfNeeded(): Boolean {
+        if (!repository.needsSalvage()) return false
+        repository.salvage(platform.hanging())
+        return true
+    }
+
+    /**
+     * Единственное место, где пишется heldThrough: сначала запоминаем закрепившееся, потом показываем.
+     * Пишем только изменившееся, и сама запись новых сверок не вызывает, поэтому цикла нет.
+     */
+    private suspend fun reconcile() {
+        val now = clock.now()
+        val zone = zone()
+        val stored = repository.getAll()
+        // Ошибка расчёта одного напоминания не должна оставить без шторки остальные.
+        val held = stored.map { runCatching { ReminderEngine.hold(it, now, zone) }.getOrDefault(it) }
+        val marks = held.zip(stored).filter { (new, old) -> new != old }.associate { (new, _) -> new.id to new.heldThrough!! }
+        if (marks.isNotEmpty()) repository.hold(marks)
+        platform.sync(held)
     }
 }

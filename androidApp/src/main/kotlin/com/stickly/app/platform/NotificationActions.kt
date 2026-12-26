@@ -24,7 +24,9 @@ class ServiceCommands(private val service: ReminderService) : ReminderCommands {
     override suspend fun complete(id: Long, occurrence: LocalDateTime?) {
         service.complete(id, occurrence = occurrence)
     }
-    override suspend fun snooze(id: Long, until: Instant) = service.snooze(id, until)
+    override suspend fun snooze(id: Long, until: Instant) {
+        service.snooze(id, until)
+    }
     override suspend fun resync() = service.resync()
 }
 

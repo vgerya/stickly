@@ -44,13 +44,13 @@ private val sample = Reminder(
     title = "Полить цветы", notes = "много\nстрок; 'кавычки'", color = ReminderColor.VIOLET,
     startDate = LocalDate(2026, 1, 5), time = LocalTime(9, 0), allDay = true, leadMinutes = 15,
     recurrence = Recurrence.Rule(Frequency.DAILY), next = LocalDateTime(2026, 1, 5, 9, 0),
-    snoozedUntil = Instant.parse("2026-01-05T12:00:00.123Z"), createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+    snoozedUntil = Instant.parse("2026-01-05T12:00:00.123Z"), heldThrough = LocalDateTime(2026, 1, 6, 9, 0), createdAt = Instant.parse("2026-01-01T00:00:00Z"),
 )
 
 class SqlReminderRepositoryTest {
     private val driver = memoryDriver()
     private val repo = createReminderRepository(driver, Dispatchers.Unconfined)
-    private fun completion(id: Long) = Completion(0, id, sample.next!!, Instant.parse("2026-01-05T10:00:00Z"), true, sample.snoozedUntil)
+    private fun completion(id: Long) = Completion(0, id, sample.next!!, Instant.parse("2026-01-05T10:00:00Z"), true, sample.snoozedUntil, sample.heldThrough)
 
     @AfterTest fun close() = driver.close()
 
@@ -67,12 +67,16 @@ class SqlReminderRepositoryTest {
     @Test fun applyAndRestore() = runTest {
         val r = sample.copy(id = repo.save(sample))
         val done = r.copy(next = null, snoozedUntil = null)
-        val historyId = assertNotNull(repo.apply(done, completion(r.id)))
+        val other = repo.apply(done, listOf(completion(r.id))).single()
+        val saved = repo.apply(done, listOf(completion(r.id), completion(r.id).copy(occurrence = LocalDateTime(2026, 1, 6, 9, 0))))
+        val historyId = saved.first().groupId
+        assertEquals(listOf(historyId, historyId), saved.map { it.groupId })
+        assertEquals(saved, repo.completionGroup(historyId))
         assertEquals(done, repo.get(r.id))
-        assertEquals(listOf(completion(r.id).copy(id = historyId)), repo.observeHistory().first())
+        assertEquals(saved.reversed() + other, repo.observeHistory().first())
 
         assertTrue(repo.restore(r, historyId))
-        assertEquals(emptyList(), repo.observeHistory().first())
+        assertEquals(listOf(other), repo.observeHistory().first())
         assertFalse(repo.restore(r.copy(title = "испорчено"), historyId))
         assertEquals(r, repo.get(r.id))
     }
@@ -80,13 +84,13 @@ class SqlReminderRepositoryTest {
     @Test fun applyDoesNotResurrectDeleted() = runTest {
         val r = sample.copy(id = repo.save(sample))
         repo.delete(r.id)
-        assertNull(repo.apply(r, completion(r.id)))
+        assertEquals(emptyList(), repo.apply(r, listOf(completion(r.id))))
         assertEquals(emptyList(), repo.getAll())
     }
 
     @Test fun deleteCascadesAndRestores() = runTest {
         val r = sample.copy(id = repo.save(sample))
-        repo.apply(r, completion(r.id)); repo.apply(r, completion(r.id))
+        repo.apply(r, List(2) { completion(r.id) })
         val history = repo.observeHistory().first()
         val deleted = assertNotNull(repo.delete(r.id))
         assertEquals(emptyList(), repo.observeHistory().first())
@@ -102,7 +106,7 @@ class SqlReminderRepositoryTest {
 
     @Test fun failedTransactionRollsBack() = runTest {
         val r = sample.copy(id = repo.save(sample))
-        val historyId = repo.apply(r, completion(r.id))!!
+        val historyId = repo.apply(r, listOf(completion(r.id))).single().id
         val deleted = repo.delete(r.id)!!
         val broken = deleted.copy(history = deleted.history + Completion(historyId, r.id, sample.next!!, sample.createdAt)) // дубль id
         assertTrue(runCatching { repo.restoreDeleted(broken) }.isFailure)
@@ -133,7 +137,7 @@ class ReminderServiceTest {
     private val service = ReminderService(
         createReminderRepository(driver, Dispatchers.Unconfined), { platform.sync(it) }, clock, { TimeZone.UTC },
     )
-    private val input = sample.copy(next = null, snoozedUntil = null, leadMinutes = 0)
+    private val input = sample.copy(next = null, snoozedUntil = null, heldThrough = null, leadMinutes = 0)
 
     @AfterTest fun close() = driver.close()
 
@@ -141,9 +145,12 @@ class ReminderServiceTest {
         val id = service.save(input)
         assertEquals(LocalDateTime(2026, 1, 5, 9, 0), service.get(id)!!.next)
         clock.time += 2.days + 2.hours
+        service.resync() // будильник: повторения закрепились
         val before = service.get(id)!!
         val completion = assertNotNull(service.complete(id))
         assertEquals(LocalDateTime(2026, 1, 8, 9, 0), service.get(id)!!.next)
+        // по записи на каждый день, выполнен только последний
+        assertEquals(listOf(7 to false, 6 to true, 5 to true), service.history.first().map { it.occurrence.day to it.skipped })
         service.undo(completion)
         assertEquals(before, service.get(id))
         service.undo(completion)
@@ -190,6 +197,33 @@ class ReminderServiceTest {
         service.snooze(id, until)
         service.save(service.get(id)!!.copy(title = "x"))
         assertEquals(until, service.get(id)!!.snoozedUntil)
+    }
+
+    @Test fun snoozeReportsRealMomentAndIgnoresStaleOccurrence() = runTest {
+        val id = service.save(input)
+        clock.time += 2.hours
+        val next = service.get(id)!!.next
+        assertEquals(Instant.parse("2026-01-06T09:00:00Z"), service.snooze(id, clock.time + 5.days, next))
+        assertNull(service.snooze(id, clock.time + 5.days, LocalDateTime(2026, 1, 1, 9, 0)))
+        assertNull(service.snooze(99, clock.time))
+    }
+
+    @Test fun holdIsPersistedOnceAndSurvivesClockChange() = runTest {
+        val id = service.save(input)
+        assertNull(service.get(id)!!.heldThrough)
+        clock.time += 1.days + 2.hours
+        var emissions = 0
+        val watcher = backgroundScope.launch(Dispatchers.Unconfined) { service.reminders.collect { emissions++ } }
+        repeat(3) { service.resync() }
+        assertEquals(LocalDateTime(2026, 1, 6, 9, 0), service.get(id)!!.heldThrough)
+        assertEquals(2, emissions) // начальное состояние и одна запись удержания
+        watcher.cancel()
+        clock.time -= 1.days + 2.hours
+        service.resync()
+        assertEquals(service.get(id), synced.last().single())
+        service.complete(id)
+        assertEquals(LocalDateTime(2026, 1, 7, 9, 0), service.get(id)!!.next)
+        assertNull(service.get(id)!!.heldThrough)
     }
 
     @Test fun deleteAndRestore() = runTest {
