@@ -10,6 +10,7 @@ import com.stickly.app.platform.ReminderCommands
 import com.stickly.app.platform.ServiceCommands
 import com.stickly.app.platform.WakeScheduler
 import com.stickly.core.data.ReminderRepository
+import com.stickly.core.data.createReminderRepository
 import com.stickly.core.engine.ReminderService
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
@@ -43,8 +44,7 @@ open class SticklyApplication : Application() {
     }
 
     /** Точка подключения хранилища. */
-    protected open fun createRepository(context: Context): ReminderRepository =
-        error("Хранилище не подключено")
+    protected open fun createRepository(context: Context): ReminderRepository = createReminderRepository(context)
 
     /** Привести шторку в порядок, не роняя приложение. */
     fun resync() {
@@ -53,14 +53,14 @@ open class SticklyApplication : Application() {
                 graph.commands.resync()
             } catch (e: Exception) {
                 Log.e(TAG, "Не удалось синхронизировать шторку", e)
-                retrySoon()
+                watch()
             }
         }
     }
 
-    /** Не зависит от графа: сработает, даже если не открылась база. */
-    fun retrySoon() {
-        runCatching { WakeScheduler(this).retrySoon(Clock.System.now()) }
+    /** Назначить страховочную сверку. Не зависит от графа: сработает, даже если не открылась база. */
+    fun watch() {
+        runCatching { WakeScheduler(this).watch(Clock.System.now()) }
             .onFailure { Log.e(TAG, "Не удалось назначить повтор", it) }
     }
 

@@ -8,6 +8,7 @@ import com.stickly.core.model.Reminder
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -35,15 +36,28 @@ class AndroidReminderPlatform(
 
     override suspend fun sync(reminders: List<Reminder>) = withContext(dispatcher) {
         val now = clock.now()
-        val snapshot = snapshots.snapshot(reminders, now, zone())
+        val oldRings = rings.load()
+        val snapshot = snapshots.snapshot(reminders, now, zone(), ShadePlanner.held(reminders, oldRings))
         // Сначала будильник: что бы ни случилось со шторкой, следующее пробуждение уже назначено.
-        wakes.schedule(snapshot.nextWake, now)
-        if (notifications.canPost()) updateShade(reminders, snapshot, now)
+        wakes.schedule(
+            snapshot.nextWake, now, hanging = snapshot.pinned.isNotEmpty() || snapshot.unresolved.isNotEmpty(),
+        )
+        // Данные уже сохранены: сбой шторки не должен выглядеть как ошибка сохранения.
+        try {
+            if (notifications.canPost()) updateShade(reminders, snapshot, oldRings, now)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Не удалось обновить шторку, повторим позже", e)
+            wakes.watch(now)
+        }
     }
 
-    private suspend fun updateShade(reminders: List<Reminder>, snapshot: ShadeSnapshot, now: Instant) {
-        val oldRings = rings.load()
+    private suspend fun updateShade(
+        reminders: List<Reminder>, snapshot: ShadeSnapshot, oldRings: Map<Long, RingState>, now: Instant,
+    ) {
         val plan = ShadePlanner.plan(reminders, snapshot, oldRings, now)
+        // Сверяемся с тем, что в шторке на самом деле, а не с тем, что показывали.
         val active = manager.activeNotifications.filter { it.tag != null }
             .associate { it.tag to it.notification.extras.getString(ReminderNotifications.EXTRA_KEY) }
 
@@ -54,6 +68,7 @@ class AndroidReminderPlatform(
         active.keys.filter { it !in wanted }.forEach { manager.cancel(it, NOTIFICATION_ID) }
 
         var updates = 0
+        val failed = mutableSetOf<Long>()
         suspend fun throttle(tag: String) {
             // Обновления чаще пяти в секунду система молча выбрасывает (новых уведомлений это не касается).
             if (tag in active && ++updates % UPDATE_BURST == 0) delay(UPDATE_PAUSE_MS)
@@ -67,15 +82,17 @@ class AndroidReminderPlatform(
             try {
                 manager.notify(tag, NOTIFICATION_ID, notifications.build(item, alert))
             } catch (e: RuntimeException) {
+                failed += item.reminder.id
                 Log.e(TAG, "Не удалось показать напоминание ${item.reminder.id}", e)
             }
         }
+        // Сразу: сбой сводки ниже не должен заставить всё звенеть заново. Непоказанные ещё не звенели.
+        rings.save(oldRings, plan.rings.filterKeys { it !in failed } + oldRings.filterKeys { it in failed })
         val overflowDismissed = repost.remove(OVERFLOW_TAG)
         if (plan.overflow > 0 && (overflowDismissed || active[OVERFLOW_TAG] != plan.overflow.toString())) {
             throttle(OVERFLOW_TAG)
             manager.notify(OVERFLOW_TAG, NOTIFICATION_ID, notifications.buildOverflow(plan.overflow))
         }
-        rings.save(oldRings, plan.rings)
     }
 
     companion object {

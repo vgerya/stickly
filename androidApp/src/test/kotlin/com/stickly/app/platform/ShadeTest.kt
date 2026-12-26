@@ -70,6 +70,8 @@ class ShadeTest {
     /** Звенит то, что не заглушено через группу и не помечено «только первый раз». */
     private fun Notification.rings() =
         groupAlertBehavior == Notification.GROUP_ALERT_ALL && flags and Notification.FLAG_ONLY_ALERT_ONCE == 0
+    private fun safety() = alarms.scheduledAlarms
+        .single { shadowOf(it.operation).savedIntent.action == Intents.SAFETY }
     private fun wakes() = alarms.scheduledAlarms
         .filter { shadowOf(it.operation).savedIntent.action == Intents.WAKE }
 
@@ -233,8 +235,7 @@ class ShadeTest {
         put(reminder(1))
         app.repository.failing = true
         shade(1)!!.deleteIntent.fire()
-        val safety = alarms.scheduledAlarms.single { shadowOf(it.operation).savedIntent.action == Intents.SAFETY }
-        assertTrue(safety.triggerAtMs <= System.currentTimeMillis() + 15.minutes.inWholeMilliseconds)
+        assertTrue(safety().triggerAtMs <= System.currentTimeMillis() + 15.minutes.inWholeMilliseconds)
         assertNotNull(shade(1))
     }
 
@@ -244,5 +245,64 @@ class ShadeTest {
         assertEquals(NOON, store.getValue(1).occurrence)
         val prefs = app.createDeviceProtectedStorageContext().getSharedPreferences("stickly_rings", Context.MODE_PRIVATE)
         assertEquals(1, prefs.all.size)
+    }
+
+    @Test fun `пока висит — сверка каждые 15 минут, она бесшумно возвращает пропавшее и ставит следующую`() {
+        put(reminder(1), reminder(2))
+        repeat(3) {
+            assertEquals((app.clock.now + 15.minutes).toEpochMilliseconds(), safety().triggerAtMs)
+            assertEquals(AlarmManager.RTC_WAKEUP, safety().type)
+            manager.cancel("reminder:1", AndroidReminderPlatform.NOTIFICATION_ID) // пропало без deleteIntent
+            advance(15.minutes)
+            safety().operation!!.fire()
+            assertFalse(assertNotNull(shade(1)).rings())
+            assertNotNull(shade(2))
+        }
+    }
+
+    @Test fun `когда ничего не висит, сверка редкая и не мешает основному будильнику`() {
+        put(reminder(1, LocalDateTime(2026, 3, 10, 13, 0)))
+        assertEquals((app.clock.now + 12.hours).toEpochMilliseconds(), safety().triggerAtMs)
+        assertEquals(1, wakes().size)
+        assertNotEquals(wakes().single().operation, safety().operation)
+    }
+
+    @Test fun `сбой базы не снимает висящее ни в одном приёмнике`() {
+        put(reminder(1), reminder(2))
+        app.repository.failing = true
+        safety().operation!!.fire()
+        deliver(Intent(app, SystemEventReceiver::class.java).setAction(Intent.ACTION_BOOT_COMPLETED))
+        app.resync()
+        assertEquals(2, shown().size)
+        app.repository.failing = false
+        manager.cancelAll()
+        safety().operation!!.fire()
+        assertEquals(2, shown().size)
+    }
+
+    @Test fun `перевод часов назад не снимает висящее, выполнить и отложить по-прежнему можно`() {
+        put(reminder(1), reminder(2))
+        advance(-(3.days))
+        deliver(Intent(app, SystemEventReceiver::class.java).setAction(Intent.ACTION_TIME_CHANGED))
+        assertEquals(2, shown().size)
+        manager.cancelAll()
+        deliver(Intent(app, SystemEventReceiver::class.java).setAction(Intent.ACTION_BOOT_COMPLETED))
+        assertEquals(2, shown().size)
+        assertTrue(shown().none { it.notification.rings() })
+        shade(1)!!.button(0).fire()
+        shade(2)!!.button(1).fire()
+        assertTrue(shown().isEmpty())
+    }
+
+    @Test fun `вернувшееся из отложенного тоже переживает перевод часов, а перенос на будущее снимает`() {
+        put(reminder(1))
+        shade(1)!!.button(1).fire()
+        advance(1.hours)
+        resync()
+        advance(-(2.hours))
+        resync()
+        assertNotNull(shade(1))
+        put(reminder(1, LocalDateTime(2026, 3, 11, 9, 0)))
+        assertNull(shade(1))
     }
 }

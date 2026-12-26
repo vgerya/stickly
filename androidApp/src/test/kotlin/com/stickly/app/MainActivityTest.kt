@@ -88,6 +88,18 @@ class MainActivityTest {
         assertFalse(ReliabilityIssue.BATTERY_RESTRICTED in bridge.reliabilityIssues())
     }
 
+    @Test fun `выключенный канал — тоже проблема, чинится в настройках канала`() {
+        val bridge = AndroidPlatformBridge(app) { false }
+        assertFalse(ReliabilityIssue.NOTIFICATIONS_DISABLED in bridge.reliabilityIssues())
+        app.getSystemService(NotificationManager::class.java)
+            .getNotificationChannel("reminders").importance = NotificationManager.IMPORTANCE_NONE
+        assertTrue(ReliabilityIssue.NOTIFICATIONS_DISABLED in bridge.reliabilityIssues())
+        bridge.fix(ReliabilityIssue.NOTIFICATIONS_DISABLED)
+        val opened = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, opened.action)
+        assertEquals("reminders", opened.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+    }
+
     @Test fun `если экрана настроек нет, открывается страница приложения`() {
         shadowOf(app).checkActivities(true)
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)

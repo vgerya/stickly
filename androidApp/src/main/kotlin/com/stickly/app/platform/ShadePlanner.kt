@@ -52,6 +52,21 @@ object ShadePlanner {
         )
     }
 
+    /**
+     * Что уже висело и не закрыто: для этого повторения звенели, расписание не правили и заново не откладывали.
+     * Выполнение сдвигает next за запомненное повторение, поэтому сюда не попадает.
+     */
+    fun held(reminders: List<Reminder>, rings: Map<Long, RingState>): Map<Long, LocalDateTime> = buildMap {
+        for (r in reminders) {
+            val next = r.next ?: continue
+            val state = rings[r.id] ?: continue
+            val snoozedAnew = r.snoozedUntil != null && r.snoozedUntil != state.snoozedUntil
+            if (!snoozedAnew && next <= state.occurrence && state.schedule == r.scheduleKey()) {
+                put(r.id, state.occurrence)
+            }
+        }
+    }
+
     private fun shouldAlert(item: PinnedItem, state: RingState?): Boolean {
         val snoozedUntil = item.reminder.snoozedUntil
         return when {

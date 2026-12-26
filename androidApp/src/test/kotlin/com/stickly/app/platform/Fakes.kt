@@ -5,6 +5,7 @@ import com.stickly.app.SticklyApplication
 import com.stickly.core.data.ReminderRepository
 import com.stickly.core.engine.ReminderService
 import com.stickly.core.model.Completion
+import com.stickly.core.model.DeletedReminder
 import com.stickly.core.model.Reminder
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -47,8 +48,9 @@ class MemoryRepository : ReminderRepository {
     override suspend fun get(id: Long) = items.value[id]
     override suspend fun save(reminder: Reminder): Long { put(reminder); return reminder.id }
     override suspend fun apply(reminder: Reminder, completion: Completion?): Long? { put(reminder); return null }
-    override suspend fun restore(reminder: Reminder, completionId: Long) = put(reminder)
-    override suspend fun delete(id: Long) { items.value -= id }
+    override suspend fun restore(reminder: Reminder, completionId: Long): Boolean { put(reminder); return true }
+    override suspend fun delete(id: Long): DeletedReminder? { items.value -= id; return null }
+    override suspend fun restoreDeleted(deleted: DeletedReminder) = false
     fun put(r: Reminder) { items.value += r.id to r }
 }
 
@@ -61,13 +63,13 @@ class TestApp : SticklyApplication() {
     /** Ежедневные: сколько накопилось, считаем по целым суткам. */
     val daily = mutableSetOf<Long>()
 
-    val snapshots = SnapshotSource { reminders, now, zone ->
+    val snapshots = SnapshotSource { reminders, now, zone, held ->
         val (due, later) = reminders.filter { it.next != null }
-            .partition { (it.snoozedUntil ?: it.next!!.toInstant(zone)) <= now }
+            .partition { it.id in held || (it.snoozedUntil ?: it.next!!.toInstant(zone)) <= now }
         val wakes = later.map { it.snoozedUntil ?: it.next!!.toInstant(zone) }.toMutableList()
         val items = due.map { r ->
             if (r.id !in daily) return@map pinned(r)
-            val missed = (now - r.next!!.toInstant(zone)).inWholeDays
+            val missed = (now - r.next!!.toInstant(zone)).inWholeDays.coerceAtLeast(0)
             wakes += r.next!!.toInstant(zone) + (missed + 1).days
             pinned(r, missed.toInt() + 1, LocalDateTime(plusDays(r.next!!.date, missed), r.time))
         }
@@ -80,7 +82,7 @@ class TestApp : SticklyApplication() {
         val commands = object : ReminderCommands {
             override fun now() = clock.now
             override suspend fun get(id: Long) = repository.get(id)
-            override suspend fun complete(id: Long) {
+            override suspend fun complete(id: Long, occurrence: LocalDateTime?) {
                 repository.put(repository.get(id)!!.copy(next = null, snoozedUntil = null)); resync()
             }
             override suspend fun snooze(id: Long, until: Instant) {

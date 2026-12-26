@@ -19,13 +19,14 @@ abstract class GraphReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as SticklyApplication
+        // До любой работы: если процесс убьют или база не откроется, цепочка сверок не прервётся.
+        app.watch()
         val pending = goAsync()
         val work = app.scope.launch {
             try {
                 app.graph.handle(intent)
             } catch (e: Exception) {
                 Log.e("Stickly", "Не удалось обработать ${intent.action}", e)
-                app.retrySoon()
             }
         }
         app.scope.launch {

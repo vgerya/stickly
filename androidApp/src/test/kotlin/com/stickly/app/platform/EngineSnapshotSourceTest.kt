@@ -4,19 +4,27 @@ import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.Frequency
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
+import com.stickly.core.model.Reminder
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import org.junit.Test
 
 class EngineSnapshotSourceTest {
     private val noon = NOON.toInstant(UTC)
-    private val source = EngineSnapshotSource { _, e -> throw e }
+    private val source = object {
+        private val engine = EngineSnapshotSource { _, e -> throw e }
+        fun snapshot(
+            reminders: List<Reminder>, now: Instant, zone: TimeZone, held: Map<Long, LocalDateTime> = emptyMap(),
+        ) = engine.snapshot(reminders, now, zone, held)
+    }
     private val daily = reminder(1).copy(recurrence = Recurrence.Rule(Frequency.DAILY))
 
     @Test fun `ждущее будит в момент закрепления`() {
@@ -66,5 +74,12 @@ class EngineSnapshotSourceTest {
         val s = source.snapshot(listOf(far, past), noon, UTC)
         assertEquals(listOf(2L), s.pinned.map { it.reminder.id })
         assertEquals(LocalDateTime(9999, 12, 31, 23, 59).toInstant(UTC), s.nextWake)
+    }
+
+    @Test fun `удержанное висит с тем же счётчиком, даже если часы ушли назад`() {
+        val upTo = LocalDateTime(2026, 3, 12, 12, 0)
+        val s = source.snapshot(listOf(daily), noon - 5.days, UTC, mapOf(1L to upTo))
+        assertEquals(3, s.pinned.single().dueCount)
+        assertEquals(upTo, s.pinned.single().occurrence)
     }
 }

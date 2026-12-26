@@ -2,6 +2,7 @@ package com.stickly.app
 
 import android.app.Notification
 import android.app.NotificationManager
+import com.stickly.app.platform.Intents
 import com.stickly.app.platform.NOON
 import com.stickly.app.platform.reminder
 import com.stickly.core.model.Frequency
@@ -51,5 +52,16 @@ class EndToEndTest {
         assertEquals(listOf<String?>("Ежедневное"), texts())
         service.delete(daily)
         assertTrue(texts().isEmpty())
+    }
+
+    @Test fun `кнопка Выполнено закрывает только показанное повторение`() = runBlocking {
+        val service = app.graph.service
+        val at = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val id = service.save(reminder(0, at, "Ежедневное").copy(recurrence = Recurrence.Rule(Frequency.DAILY)))
+        val token = Intents.tokenOf(service.get(id)!!)
+        repeat(2) { app.graph.actions.handle(Intents.DONE, id, token) }
+        assertTrue(texts().isEmpty())
+        val next = assertNotNull(service.get(id)?.next)
+        assertEquals(at.date.toEpochDays() + 1, next.date.toEpochDays())
     }
 }

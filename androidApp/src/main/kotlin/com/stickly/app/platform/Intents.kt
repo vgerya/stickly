@@ -49,7 +49,7 @@ object Intents {
     )
 
     fun alarm(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
-        context, 0,
+        context, if (action == SAFETY) 1 else 0,
         Intent(context, AlarmReceiver::class.java).setAction(action).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
         FLAGS,
     )
