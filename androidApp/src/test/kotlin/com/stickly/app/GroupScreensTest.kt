@@ -71,7 +71,7 @@ class GroupScreensTest {
         override fun reliabilityIssues() = emptyList<ReliabilityIssue>()
         override fun fix(issue: ReliabilityIssue) = Unit
         override val canAddWidget get() = this@GroupScreensTest.canAddWidget
-        override fun addWidget() { widgetRequests++ }
+        override fun addWidget(folderId: Long?) { widgetRequests++ }
     }
 
     @Before fun resources() = initComposeResources()

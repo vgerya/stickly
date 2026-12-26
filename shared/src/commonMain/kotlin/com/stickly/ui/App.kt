@@ -107,7 +107,7 @@ interface PlatformBridge {
 
     /** Лаунчер умеет закреплять виджет по просьбе приложения. */
     val canAddWidget: Boolean get() = false
-    fun addWidget() {}
+    fun addWidget(folderId: Long? = null) {}
 }
 enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BATTERY_RESTRICTED }
 
@@ -214,7 +214,7 @@ private fun Screens(
             CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                 when (top) {
                     is Overlay.Settings -> SettingsScreen(
-                        issues, bridge.appVersion, bridge::fix, { close(top.key) }, onAddWidget = if (bridge.canAddWidget) bridge::addWidget else null,
+                        issues, bridge.appVersion, bridge::fix, { close(top.key) }, onAddWidget = if (bridge.canAddWidget) ({ bridge.addWidget() }) else null,
                     )
                     is Overlay.Group -> GroupScreen(
                         list, top.folderId, listActions(vm, nav, bridge, top.folderId),
