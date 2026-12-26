@@ -42,6 +42,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -372,5 +373,55 @@ class ListScreensTest {
         rule.waitForIdle()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         await("2 висят")
+    }
+
+    // --- Вместе с редактором и календарём ---
+
+    @Test fun createFromListShowsCardAndMessage() {
+        start(FakeReminderRepository()); await("Пока ничего не висит")
+        rule.onNodeWithContentDescription("Новое напоминание").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Позвонить врачу")
+        rule.onNodeWithText("Сохранить").performClick()
+        await("Позвонить врачу")
+        rule.onNodeWithText("Повиснет", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun snoozeFromEditorClosesIt() {
+        start(); link = DeepLink.Open(2)
+        await("Сохранить")
+        rule.onNodeWithText("Отложить").performClick()
+        await("30 минут")
+        rule.onNodeWithText("30 минут").performClick()
+        await("Сохранить", 0)
+        await("1 висит")
+        assertEquals(Now + 30.minutes, stored(2)?.snoozedUntil)
+    }
+
+    @Test fun snoozeFromNotificationKeepsDraft() {
+        start(); link = DeepLink.New
+        await("Сохранить")
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Черновик")
+        link = DeepLink.Snooze(2)
+        await("30 минут")
+        rule.onNodeWithText("30 минут").performClick()
+        await("30 минут", 0)
+        rule.onNodeWithText("Черновик").assertIsDisplayed()
+    }
+
+    @Test fun deleteFromEditorCanBeUndone() {
+        start(); val before = stored(2)
+        link = DeepLink.Open(2); await("Сохранить")
+        rule.onNodeWithContentDescription("Удалить").performClick()
+        await("Напоминание удалено")
+        rule.onNodeWithText("Отменить").performClick()
+        await("Купить корм Барсику")
+        assertEquals(before, stored(2))
+    }
+
+    @Test fun calendarTabInShell() {
+        start(); await("2 висят")
+        rule.onNodeWithText("Календарь").performClick()
+        await("Декабрь 2026"); shot("calendar_in_shell_light")
     }
 }

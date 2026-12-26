@@ -113,8 +113,8 @@ fun SettingRow(
     onCheckedChange: ((Boolean) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     expanded: Boolean = false,
-    expandedContent: (@Composable ColumnScope.() -> Unit)? = null,
     stateText: String? = null,
+    expandedContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography

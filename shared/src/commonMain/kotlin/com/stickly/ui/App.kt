@@ -62,9 +62,11 @@ import com.stickly.res.message_undo
 import com.stickly.res.tab_calendar
 import com.stickly.res.tab_list
 import com.stickly.res.tab_list_badge
+import com.stickly.ui.calendar.CalendarScreen
 import com.stickly.ui.components.SticklyNavItem
 import com.stickly.ui.components.SticklyNavigationBar
 import com.stickly.ui.components.SticklySnackbarHost
+import com.stickly.ui.editor.EditorScreen
 import com.stickly.ui.format.snoozedText
 import com.stickly.ui.list.ActionsSheet
 import com.stickly.ui.list.ListActions
@@ -172,15 +174,15 @@ private fun Screens(
     val top = nav.top
     var barHeight by remember { mutableIntStateOf(0) }
 
-    fun close(entry: Overlay) {
-        nav.close(entry.key)
-        saved.removeState(entry.key)
-        vm.clearStore(entry.key)
+    fun close(key: Int) {
+        nav.close(key)
+        saved.removeState(key)
+        vm.clearStore(key)
     }
 
     // Объявлены раньше экранов: их собственные обработчики «Назад» важнее.
     BackHandler(top == null && nav.tab == Tab.CALENDAR) { nav.tab = Tab.LIST }
-    BackHandler(top != null) { if (top != null) close(top) }
+    BackHandler(top != null) { if (top != null) close(top.key) }
 
     Box(Modifier.fillMaxSize()) {
         if (top == null) {
@@ -191,12 +193,12 @@ private fun Screens(
             }
             CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                 when (top) {
-                    is Overlay.Settings -> SettingsScreen(issues, bridge.appVersion, bridge::fix, { close(top) })
+                    is Overlay.Settings -> SettingsScreen(issues, bridge.appVersion, bridge::fix, { close(top.key) })
                     is Overlay.Editor -> EditorScreen(
                         service, top.reminderId, top.date,
-                        onClose = { close(top) },
+                        onClose = { close(top.key) },
                         onMessage = { vm.post(AppMessage.Text(it)) },
-                        onSnooze = { nav.sheet = Sheet(Sheet.Kind.SNOOZE, it) },
+                        onSnooze = { nav.sheet = Sheet(Sheet.Kind.SNOOZE, it, editorKey = top.key) },
                         onCompleted = vm::onCompleted,
                         onDeleted = vm::onDeleted,
                     )
@@ -208,7 +210,7 @@ private fun Screens(
         val gap = when (top) { null -> 80.dp; is Overlay.Editor -> 72.dp; is Overlay.Settings -> 0.dp }
         AppSnackbar(vm, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.ime.union(bottom).only(WindowInsetsSides.Bottom)).padding(bottom = gap))
     }
-    Sheets(service, vm, nav, list)
+    Sheets(service, vm, nav, list, ::close)
 }
 
 @Composable
@@ -259,7 +261,7 @@ private fun Tabs(
 }
 
 @Composable
-private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?) {
+private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?, closeScreen: (Int) -> Unit) {
     val sheet = nav.sheet ?: return
     // Снимок на момент открытия: пока лист уезжает, напоминание уже может стать другим или исчезнуть.
     var shown by remember(sheet) { mutableStateOf<ReminderItem?>(null) }
@@ -272,7 +274,10 @@ private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, l
         Sheet.Kind.SNOOZE -> SnoozeSheet(
             item.title, item.recurrence != null, service::now, service.timeZone(),
             onDismiss = { nav.dismiss(sheet) },
-            onSnooze = { vm.snooze(item.id, item.occurrence, it) },
+            onSnooze = {
+                vm.snooze(item.id, item.occurrence, it)
+                sheet.editorKey?.let(closeScreen)
+            },
         )
         Sheet.Kind.ACTIONS -> ActionsSheet(
             item,
