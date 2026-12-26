@@ -38,6 +38,9 @@
     <string name="actions_delete">Удалить</string>
 
     <string name="message_undo">Отменить</string>
+    <string name="message_undo_many">Отменить (%1$d)</string>
+    <string name="message_failed">Не получилось. Попробуйте ещё раз</string>
+    <string name="message_skipped_short">Пропущено: %1$d</string>
     <string name="message_done">Выполнено</string>
     <string name="message_done_many">Выполнено: %1$d</string>
     <string name="message_skipped">Повторение пропущено</string>

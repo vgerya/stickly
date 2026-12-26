@@ -47,9 +47,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +61,7 @@ import com.stickly.ui.theme.SticklyTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Каркас экрана: крупный заголовок сверху сворачивается в строку 56dp при прокрутке [content].
+ * Каркас экрана: крупный заголовок на одной линии со значками, под ним подпись; при прокрутке [content] сворачивается в 56dp.
  * [content] обязан применить переданные отступы (contentPadding списка).
  * На низких окнах (<560dp) и при [collapsible] = false заголовок сразу компактный.
  */
@@ -102,33 +102,21 @@ private fun LargeTitleBar(
     val density = LocalDensity.current
     val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val large = collapsible && windowHeight >= 560.dp
-    val extra = if (large) with(density) { maxOf(116.dp, (if (subtitle != null) 96.sp else 72.sp).toDp()) } else 0.dp
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val extra = when {
+        !large -> 0.dp
+        subtitle != null -> with(density) { type.bodyLarge.lineHeight.toDp() } + 12.dp
+        else -> 12.dp
+    }
     val extraPx = with(density) { extra.toPx() }
     SideEffect { if (behavior.state.heightOffsetLimit != -extraPx) behavior.state.heightOffsetLimit = -extraPx }
     val offset = behavior.state.heightOffset.coerceIn(-extraPx, 0f)
     val collapsed = if (extraPx == 0f) 1f else -offset / extraPx
-    val scheme = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
+    val start = if (onBack != null) 52.dp else 24.dp
 
     Column(Modifier.fillMaxWidth().background(scheme.background).windowInsetsPadding(WindowInsets.statusBars)) {
-        if (large) Box(
-            Modifier.fillMaxWidth().height(with(density) { (extraPx + offset).toDp() }).clipToBounds()
-                .graphicsLayer { alpha = (1f - collapsed * 1.6f).coerceIn(0f, 1f) }
-                .then(if (collapsed > 0.6f) Modifier.clearAndSetSemantics {} else Modifier),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Column(Modifier.padding(horizontal = 24.dp)) {
-                BasicText(
-                    title,
-                    Modifier.semantics { heading() },
-                    style = type.displaySmall.copy(color = scheme.onBackground),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = type.displaySmall.fontSize, stepSize = 1.sp),
-                )
-                if (subtitle != null) Text(subtitle, style = type.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        // Заголовок и значки всегда на одной линии; при прокрутке он только уменьшается.
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (onBack != null) 4.dp else 24.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -136,15 +124,19 @@ private fun LargeTitleBar(
             if (onBack != null) IconButton(onBack, Modifier.size(SticklySizes.touch)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = scheme.onBackground)
             }
-            val visible = !large || collapsed > 0.6f
-            Text(
-                title,
-                Modifier.weight(1f)
-                    .graphicsLayer { alpha = if (large) ((collapsed - 0.6f) / 0.4f).coerceIn(0f, 1f) else 1f }
-                    .then(if (visible) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics {}),
-                style = type.titleLarge, color = scheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            val style = if (large) lerp(type.headlineLarge, type.titleLarge, collapsed) else type.titleLarge
+            BasicText(
+                title, Modifier.weight(1f).semantics { heading() }, style = style.copy(color = scheme.onBackground),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
             )
             actions()
+        }
+        if (large) Box(Modifier.fillMaxWidth().height(with(density) { (extraPx + offset).toDp() }).clipToBounds()) {
+            if (subtitle != null && collapsed < 0.6f) Text(
+                subtitle, Modifier.padding(start = start, end = 24.dp).graphicsLayer { alpha = (1f - collapsed * 1.6f).coerceIn(0f, 1f) },
+                style = type.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

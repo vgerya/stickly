@@ -12,6 +12,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -24,11 +28,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -51,6 +57,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -82,9 +89,11 @@ class EditorCalendarScreensTest {
     private val completed = mutableListOf<Completion>()
     private val deleted = mutableListOf<DeletedReminder>()
     private val opened = mutableListOf<String>()
+    private val restored = mutableListOf<Completion>()
     private var closed = 0
 
     private lateinit var repo: FakeReminderRepository
+    private lateinit var faulty: FaultyRepository
     private lateinit var service: ReminderService
 
     @Before fun setUp() {
@@ -94,7 +103,8 @@ class EditorCalendarScreensTest {
 
     private fun use(reminders: List<Reminder>, history: List<Completion> = emptyList()) {
         repo = FakeReminderRepository(reminders, history)
-        service = ReminderService(repo, {}, clock) { zone }
+        faulty = FaultyRepository(repo)
+        service = ReminderService(faulty, {}, clock) { zone }
     }
 
     private fun reminder(
@@ -130,8 +140,8 @@ class EditorCalendarScreensTest {
 
     @Composable
     private fun Calendar() = CalendarScreen(
-        service, PaddingValues(bottom = 76.dp), { opened += "open $it" }, { opened += "snooze $it" }, { completed += it },
-        { opened += "actions $it" }, { opened += "new $it" },
+        service, PaddingValues(bottom = 76.dp), { opened += "open $it" }, { opened += "snooze $it" },
+        { id, occurrence -> opened += "done $id $occurrence" }, { opened += "actions $it" }, { opened += "new $it" }, { restored += it },
     )
 
     private fun show(dark: Boolean = false, fontScale: Float = 1f, content: @Composable () -> Unit) {
@@ -255,6 +265,94 @@ class EditorCalendarScreensTest {
         assertEquals(1, all().size)
         assertEquals(1, closed)
         assertEquals(listOf("Повиснет сегодня в 15:00"), messages)
+    }
+
+    @Test fun rotationDuringSaveKeepsResult() {
+        val gate = CompletableDeferred<Unit>()
+        val tester = StateRestorationTester(rule)
+        tester.setContent { SticklyTheme(false) { Editor() } }
+        typeName("Хлеб")
+        faulty.gate = gate
+        text("Сохранить").performClick()
+        tester.emulateSavedInstanceStateRestore()
+        text("Сохранить").assertIsNotEnabled()
+        gate.complete(Unit); settle()
+        assertEquals(1, closed)
+        assertEquals("Хлеб", all().single().title)
+    }
+
+    @Test fun savingAgainUpdatesTheSameReminder() {
+        show { Editor() } // экран в тесте не закрывается, как если бы «закрыть» потерялось
+        typeName("Хлеб")
+        text("Сохранить").performClick(); settle()
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Хлеб и молоко")
+        text("Сохранить").performClick(); settle()
+        assertEquals("Хлеб и молоко", all().single().title)
+    }
+
+    @Test fun failedSaveKeepsDraft() {
+        show { Editor() }
+        typeName("Хлеб")
+        faulty.broken = true
+        text("Сохранить").performClick(); settle()
+        assertEquals(listOf("Не получилось. Попробуйте ещё раз"), messages)
+        assertEquals(0, closed)
+        faulty.broken = false
+        text("Сохранить").performClick(); settle()
+        assertEquals(1, all().size)
+    }
+
+    @Test fun restoreFromHistory() {
+        sample()
+        runBlocking { service.complete(1) }
+        show { Editor(1) }
+        tap("История")
+        text("Вернуть").performScrollTo().performClick(); settle()
+        assertEquals(ldt("2026-12-24T09:00"), all().first { it.id == 1L }.next)
+        assertEquals(listOf("Уже висит"), messages)
+        assertEquals(0, closed)
+        text("Отложить").assertIsDisplayed()
+    }
+
+    private fun digits(field: String) = rule.onNode(hasContentDescription(field) and hasSetTextAction())
+    private fun type(field: String, value: String) { digits(field).performTextReplacement(value); settle() }
+
+    @Test fun typeTimeWithDigits() {
+        show { Editor() }
+        typeName("Стоматолог"); tap("Время")
+        rule.onNodeWithContentDescription("Часы").performTouchInput { click(center) }
+        settle()
+        digits("Часы").assertIsFocused()
+        shot("time_typing_light")
+        type("Часы", "24"); type("Часы", "18")
+        digits("Минуты").assertIsFocused()
+        type("Минуты", "60"); type("Минуты", "47")
+        digits("Минуты").assertDoesNotExist() // дописали — снова колесо
+        text("18:47").assertExists()
+        tap(":30")
+        text("Сохранить").performClick(); settle()
+        assertEquals(LocalTime(18, 30), all().single().time)
+    }
+
+    @Test fun singleHourDigitMovesToMinutes() {
+        show { Editor() }
+        tap("Время")
+        rule.onNodeWithContentDescription("Часы").performTouchInput { click(center) }
+        settle()
+        type("Часы", "7")
+        digits("Минуты").assertIsFocused()
+        text("07:00").assertExists()
+    }
+
+    @Test fun customLead() {
+        show { Editor() }
+        typeName("Поезд"); tap("Повесить заранее"); tap("Другое")
+        type("За сколько", "3")
+        tap("Часы")
+        shot("lead_custom_light")
+        text("3 часа").assertExists()
+        text("Сохранить").performClick(); settle()
+        assertEquals(180, all().single().leadMinutes)
     }
 
     @Test fun nowChipPinsImmediately() {
@@ -443,8 +541,29 @@ class EditorCalendarScreensTest {
         text("Корм").performClick()
         text("Отложить").performScrollTo().performClick()
         text("Выполнено").performScrollTo().performClick(); settle()
-        assertEquals(listOf("actions 2", "open 2", "snooze 2"), opened)
-        assertEquals(1, completed.size)
-        rule.onNode(hasText("Корм")).assertExists() // осталось выполненным в этом дне
+        assertEquals(listOf("actions 2", "open 2", "snooze 2", "done 2 2026-12-26T14:30"), opened)
+    }
+
+    @Test fun onlyLatestClosingCanBeRestored() {
+        sample()
+        show { Calendar() }
+        press("22 декабря, вторник, 1 напоминание")
+        text("Пропущено").assertExists()
+        text("Вернуть").assertDoesNotExist()
+        press("23 декабря, среда, 1 напоминание")
+        text("Вернуть").performScrollTo().performClick(); settle()
+        assertEquals(51L, restored.single().id)
+    }
+
+    @Test fun lastCardScrollsAboveFab() {
+        sample()
+        show { Calendar() }
+        rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Декабрь 2026"))).performScrollToNode(hasText("Оплатить интернет"))
+        repeat(3) { rule.onRoot().performTouchInput { swipeUp() } }
+        settle()
+        val card = text("Оплатить интернет").fetchSemanticsNode().boundsInRoot
+        val fab = rule.onNodeWithContentDescription("Новое напоминание").fetchSemanticsNode().boundsInRoot
+        assertTrue(card.bottom <= fab.top, "$card $fab")
+        shot("calendar_scrolled_end")
     }
 }

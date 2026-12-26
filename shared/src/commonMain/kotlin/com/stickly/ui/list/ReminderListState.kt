@@ -67,14 +67,17 @@ data class ReminderListState(
     private fun String.normalized() = lowercase().replace('ё', 'е')
 }
 
+/** Порядок записей истории: последняя закрытая — наибольшая. */
+val CompletionOrder: Comparator<Completion> = compareBy({ it.completedAt }, { it.occurrence }, { it.id })
+
+/** Последнее закрытие каждого напоминания: только его и можно «Вернуть». */
+fun latestCompletions(history: List<Completion>): Map<Long, Completion> =
+    history.groupBy { it.reminderId }.mapValues { (_, list) -> list.maxWith(CompletionOrder) }
+
 /** Раскладывает напоминания по секциям экрана на момент [now]. */
 fun reminderListState(reminders: List<Reminder>, history: List<Completion>, now: Instant, zone: TimeZone): ReminderListState {
     val today = now.toLocalDateTime(zone).date
-    val lastCompletion = HashMap<Long, Completion>()
-    history.forEach { c ->
-        val known = lastCompletion[c.reminderId]
-        if (known == null || compareValuesBy(c, known, { it.completedAt }, { it.id }) > 0) lastCompletion[c.reminderId] = c
-    }
+    val lastCompletion = latestCompletions(history)
     val items = reminders.map { it.toItem(lastCompletion[it.id], now, zone) }
     val byState = items.groupBy {
         when (it.state) {

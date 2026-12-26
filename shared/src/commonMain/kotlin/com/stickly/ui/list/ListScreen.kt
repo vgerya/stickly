@@ -135,7 +135,7 @@ private fun MainList(
         title = stringResource(Res.string.list_title),
         modifier = modifier,
         subtitle = when {
-            state == null -> null
+            state == null -> "" // место под подпись занято сразу, чтобы список не прыгнул
             state.pinned.isEmpty() -> stringResource(Res.string.list_nothing_pinned)
             else -> pluralStringResource(Res.plurals.list_pinned_count, state.pinned.size, state.pinned.size)
         },

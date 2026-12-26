@@ -55,10 +55,13 @@ import com.stickly.res.message_deleted
 import com.stickly.res.message_deleted_many
 import com.stickly.res.message_done
 import com.stickly.res.message_done_many
+import com.stickly.res.message_failed
 import com.stickly.res.message_gone
 import com.stickly.res.message_skipped
 import com.stickly.res.message_skipped_many
+import com.stickly.res.message_skipped_short
 import com.stickly.res.message_undo
+import com.stickly.res.message_undo_many
 import com.stickly.res.tab_calendar
 import com.stickly.res.tab_list
 import com.stickly.res.tab_list_badge
@@ -251,8 +254,8 @@ private fun Tabs(
                 Tab.CALENDAR -> Box(Modifier.consumeWindowInsets(inner)) {
                     CalendarScreen(
                         service, PaddingValues(bottom = inner.calculateBottomPadding()),
-                        onOpen = actions::open, onSnooze = actions::snooze, onCompleted = vm::onCompleted,
-                        onActions = actions::more, onNew = { nav.openEditor(null, it) },
+                        onOpen = actions::open, onSnooze = actions::snooze, onComplete = { id, occurrence -> vm.complete(id, occurrence) },
+                        onActions = actions::more, onNew = { nav.openEditor(null, it) }, onRestore = actions::restore,
                     )
                 }
             }
@@ -297,11 +300,15 @@ private fun AppSnackbar(vm: AppViewModel, modifier: Modifier) {
     val posted by vm.message.collectAsStateWithLifecycle()
     val host = remember { SnackbarHostState() }
     val text = posted?.let { messageText(it.message) }
-    val undo = stringResource(Res.string.message_undo)
+    val undoCount = (posted?.message as? AppMessage.Undoable)?.actions?.size ?: 0
+    val undo = when (undoCount) {
+        0 -> null
+        1 -> stringResource(Res.string.message_undo)
+        else -> stringResource(Res.string.message_undo_many, undoCount)
+    }
     LaunchedEffect(posted?.id) {
         val current = posted ?: return@LaunchedEffect
-        val undoable = current.message is AppMessage.Done || current.message is AppMessage.Skipped || current.message is AppMessage.Deleted
-        val result = host.showSnackbar(text.orEmpty(), if (undoable) undo else null, duration = SnackbarDuration.Long)
+        val result = host.showSnackbar(text.orEmpty(), undo, duration = if (undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
         vm.messageClosed(current, undo = result == SnackbarResult.ActionPerformed)
     }
     SticklySnackbarHost(host, modifier.widthIn(max = 600.dp))
@@ -313,9 +320,26 @@ private fun messageText(message: AppMessage): String = when (message) {
     is AppMessage.Snoozed -> snoozedText(message.until, message.today)
     AppMessage.Gone -> stringResource(Res.string.message_gone)
     AppMessage.AlreadyDone -> stringResource(Res.string.message_already_done)
-    is AppMessage.Done -> oneOrMany(message.items.size, Res.string.message_done, Res.string.message_done_many)
-    is AppMessage.Skipped -> oneOrMany(message.items.size, Res.string.message_skipped, Res.string.message_skipped_many)
-    is AppMessage.Deleted -> oneOrMany(message.items.size, Res.string.message_deleted, Res.string.message_deleted_many)
+    AppMessage.Failed -> stringResource(Res.string.message_failed)
+    is AppMessage.Undoable -> undoText(message.actions)
+}
+
+/** «Напоминание удалено», «Выполнено: 2», «Удалено: 1, выполнено: 1». */
+@Composable
+private fun undoText(actions: List<UndoAction>): String {
+    val done = actions.count { it is UndoAction.Closed && !it.completion.skipped }
+    val skipped = actions.count { it is UndoAction.Closed && it.completion.skipped }
+    val deleted = actions.count { it is UndoAction.Deleted }
+    return when (actions.size) {
+        deleted -> oneOrMany(deleted, Res.string.message_deleted, Res.string.message_deleted_many)
+        done -> oneOrMany(done, Res.string.message_done, Res.string.message_done_many)
+        skipped -> oneOrMany(skipped, Res.string.message_skipped, Res.string.message_skipped_many)
+        else -> listOfNotNull(
+            if (deleted > 0) stringResource(Res.string.message_deleted_many, deleted) else null,
+            if (done > 0) stringResource(Res.string.message_done_many, done) else null,
+            if (skipped > 0) stringResource(Res.string.message_skipped_short, skipped) else null,
+        ).joinToString(", ").lowercase().replaceFirstChar { it.uppercaseChar() }
+    }
 }
 
 @Composable
