@@ -42,6 +42,22 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
         stack = stack + Overlay.Editor(++lastKey, reminderId, date, folderId)
     }
 
+    /** Есть ли что терять в редакторе с этим ключом. Сообщает сам редактор; молчит — считаем, что есть. */
+    private val dirty = HashMap<Int, Boolean>()
+
+    fun reportDirty(key: Int, value: Boolean) { dirty[key] = value }
+
+    /**
+     * Новое напоминание извне (виджет). Открытый нетронутый новый редактор уступает место, черновик остаётся под новым.
+     * Возвращает ключ закрытого экрана.
+     */
+    fun openNewFromLink(folderId: Long?): Int? {
+        val untouched = (top as? Overlay.Editor)?.takeIf { it.reminderId == null && dirty[it.key] == false }
+        val rest = if (untouched == null) stack else stack - untouched
+        stack = rest + Overlay.Editor(++lastKey, null, null, folderId)
+        return untouched?.key
+    }
+
     fun openGroup(folderId: Long?) {
         val current = top
         if (current is Overlay.Group && current.folderId == folderId) return
@@ -53,7 +69,10 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
     }
 
     /** Закрывает именно этот экран: запоздавшее «закрыть» не заденет другой. */
-    fun close(key: Int) { stack = stack.filterNot { it.key == key } }
+    fun close(key: Int) {
+        stack = stack.filterNot { it.key == key }
+        dirty.remove(key)
+    }
 
     /** Лист закрывается, только если его не успели сменить другим. */
     fun dismiss(shown: Sheet) { if (sheet == shown) sheet = null }

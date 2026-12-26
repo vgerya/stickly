@@ -78,10 +78,12 @@ class GroupScreensTest {
 
     private fun reminder(
         id: Long, title: String, start: String, color: ReminderColor, folder: Long?, recurrence: Recurrence? = null, done: Boolean = false,
+        allDay: Boolean = false, snoozed: String? = null,
     ) = LocalDateTime.parse(start).let {
         Reminder(
             id = id, title = title, color = color, startDate = it.date, time = it.time, recurrence = recurrence,
             next = if (done) null else it, createdAt = at("2026-12-01T10:00"), folderId = folder,
+            allDay = allDay, snoozedUntil = snoozed?.let(::at),
         )
     }
 
@@ -215,8 +217,10 @@ class GroupScreensTest {
         assertEquals(before?.copy(folderId = 13), stored(1))
         openActions("Выпить витамины"); tap("В группу…")
         rule.onAllNodesWithText("Без группы").onLast().performClick()
-        await("Теперь без группы")
+        await("Перенесено: 1")
         assertNull(stored(1)?.folderId)
+        tap("Отменить (2)")
+        rule.waitUntil(5_000) { stored(1) == before }
     }
 
     @Test fun newGroupFromMoveSheet() {
@@ -336,5 +340,94 @@ class GroupScreensTest {
         start(); press("Настройки"); shot("settings_widget_light")
         tap("Добавить виджет")
         assertEquals(1, widgetRequests)
+    }
+
+    private fun awaitSpoken(part: String) =
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription(part, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun everything() = runBlocking { repo.getAll() }.sortedBy { it.id }
+
+    @Test fun summaryShowsAllDaySnoozeAndHanging() {
+        start(
+            FakeReminderRepository(
+                listOf(
+                    reminder(1, "День рождения", "2026-12-28T09:00", ReminderColor.CORAL, 1, allDay = true),
+                    reminder(2, "Отложенное", "2026-12-26T09:00", ReminderColor.CORAL, 2, allDay = true, snoozed = "2026-12-26T19:00"),
+                    reminder(3, "Витамины", "2026-12-26T09:00", ReminderColor.CORAL, 3, Recurrence.Rule(Frequency.DAILY)),
+                    reminder(4, "Корм", "2026-12-26T14:00", ReminderColor.CORAL, 3),
+                    reminder(5, "Отпуск", "2027-02-01T10:00", ReminderColor.CORAL, 3),
+                ),
+                folders = listOf(Folder(1, "А"), Folder(2, "Б"), Folder(3, "В")),
+            ),
+        )
+        openGroups("А")
+        awaitSpoken("Ближайшее: пн, 28 дек, весь день, День рождения")
+        awaitSpoken("Ближайшее: Сегодня, 19:00, Отложенное")
+        // У висящего ежедневного ближайшее — его же завтрашнее повторение.
+        awaitSpoken("Ближайшее: Завтра, 09:00, Витамины")
+        rule.onNodeWithText("Висит: Витамины, Корм", substring = true).assertExists()
+        rule.onNodeWithText("Ещё: Отпуск", substring = true).assertExists()
+    }
+
+    @Test fun moveCanBeUndone() {
+        start(); val before = everything()
+        openActions("Выпить витамины"); tap("В группу…"); await("Поездки"); tap("Поездки")
+        await("Теперь в группе «Поездки»")
+        tap("Отменить")
+        rule.waitUntil(5_000) { everything() == before }
+    }
+
+    @Test fun addExistingCanBeUndone() {
+        start(); val before = everything()
+        openGroups(); tap("Поездки"); tap("Добавить существующие"); tap("Полить цветы"); tap("Поздравить маму"); tap("Добавить (2)")
+        await("Теперь в группе «Поездки»")
+        tap("Отменить")
+        rule.waitUntil(5_000) { everything() == before }
+        await("В группе пока пусто")
+    }
+
+    @Test fun moveAndDeletionOfOldGroupAreUndoneTogether() {
+        start(); val before = everything()
+        openActions("Купить корм Барсику"); tap("В группу…"); await("Поездки"); tap("Поездки")
+        await("Теперь в группе «Поездки»")
+        openGroups(); tap("Дом"); press("Удалить группу")
+        await("Удалено групп: 1, перенесено: 1")
+        tap("Отменить (2)")
+        rule.waitUntil(5_000) { everything() == before }
+    }
+
+    @Test fun undoOfMoveSurvivesMissingOldGroup() {
+        start()
+        openActions("Купить корм Барсику"); tap("В группу…"); await("Поездки"); tap("Поездки")
+        await("Теперь в группе «Поездки»")
+        runBlocking { repo.deleteFolder(11) }
+        tap("Отменить")
+        rule.waitUntil(5_000) { stored(3)?.folderId == null }
+        assertEquals("Купить корм Барсику", stored(3)?.title)
+    }
+
+    private fun nameField(text: String) = rule.onNode(hasSetTextAction() and hasText(text))
+
+    @Test fun linkAppliesGroupToUntouchedEditor() {
+        start(); link = DeepLink.New(); await("Сохранить")
+        link = DeepLink.New(11)
+        await("Дом")
+        press("Назад") // был один редактор, а не два
+        await("Сохранить", 0)
+    }
+
+    @Test fun linkKeepsDraftUnderNewEditor() {
+        start(); link = DeepLink.New(); await("Сохранить")
+        nameField("Что не забыть?").performTextInput("Черновик")
+        link = DeepLink.New(11)
+        await("Дом")
+        rule.onNodeWithText("Черновик").assertDoesNotExist()
+        nameField("Что не забыть?").performTextInput("Лампочки")
+        tap("Сохранить")
+        await("Черновик")
+        rule.onNodeWithText("Без группы").assertExists()
+        tap("Сохранить")
+        rule.waitUntil(5_000) { everything().size == 11 }
+        assertEquals(listOf(11L, null), listOf("Лампочки", "Черновик").map { t -> everything().first { it.title == t }.folderId })
     }
 }

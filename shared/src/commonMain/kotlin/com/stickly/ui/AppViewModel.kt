@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -41,13 +42,13 @@ sealed interface UndoAction {
     data class Closed(val completion: Completion) : UndoAction
     data class Deleted(val deleted: DeletedReminder) : UndoAction
     data class FolderDeleted(val deleted: DeletedFolder) : UndoAction
+    /** [from] — где напоминания были до переноса в [to]; null — «Без группы». */
+    data class Moved(val from: Map<Long, Long?>, val to: Folder?) : UndoAction
 }
 
 /** Что сказать в снекбаре. */
 sealed interface AppMessage {
     data class Text(val text: String) : AppMessage
-    /** [folder] = null — «Без группы». */
-    data class Moved(val folder: String?) : AppMessage
     data class Snoozed(val until: LocalDateTime, val today: LocalDate) : AppMessage
     data object Gone : AppMessage
     data object AlreadyDone : AppMessage
@@ -133,7 +134,28 @@ class AppViewModel(private val service: ReminderService) : ViewModel() {
     fun deleteFolder(id: Long) = act { service.deleteFolder(id)?.let { push(listOf(UndoAction.FolderDeleted(it))) } }
 
     fun moveToFolder(reminderIds: Collection<Long>, folder: Folder?) = act {
-        post(if (service.moveToFolder(reminderIds, folder?.id)) AppMessage.Moved(folder?.name) else AppMessage.Failed)
+        val from = reminderIds.mapNotNull { service.get(it) }.filter { it.folderId != folder?.id }.associate { it.id to it.folderId }
+        when {
+            from.isEmpty() -> Unit
+            service.moveToFolder(from.keys, folder?.id) -> push(listOf(UndoAction.Moved(from, folder)))
+            else -> post(AppMessage.Failed)
+        }
+    }
+
+    /**
+     * Возвращает только то, что так и лежит, куда положили: переложенное потом ещё раз не трогаем.
+     * Прежней группы уже нет — «Без группы».
+     */
+    private suspend fun moveBack(move: UndoAction.Moved) {
+        val alive = service.folders.first().mapTo(HashSet()) { it.id }
+        val target = move.to?.id
+        val still = move.from.filterKeys { id ->
+            val now = service.get(id) ?: return@filterKeys false
+            now.folderId == target || (target !in alive && now.folderId == null)
+        }
+        still.entries.groupBy({ it.value }, { it.key }).forEach { (folder, ids) ->
+            if (!service.moveToFolder(ids, folder)) service.moveToFolder(ids, null)
+        }
     }
 
     /** null — не получилось, пользователь уже предупреждён. */
@@ -175,20 +197,24 @@ class AppViewModel(private val service: ReminderService) : ViewModel() {
                 else -> Board(it.id + 1)
             }
         }
-        if (undo) actions.asReversed().forEach { action ->
-            act {
-                try {
-                    when (action) {
-                        is UndoAction.Closed -> service.undo(action.completion)
-                        is UndoAction.Deleted -> service.restoreDeleted(action.deleted)
-                        is UndoAction.FolderDeleted -> service.restoreFolder(action.deleted)
-                    }
-                } catch (e: Exception) {
-                    // Не вышло — возможность отменить остаётся.
-                    board.update { it.copy(id = it.id + 1, undo = it.undo + action) }
-                    throw e
+        // Строго по одному и с конца: перенос из удалённой группы отменяется, когда сама группа уже вернулась.
+        if (undo && actions.isNotEmpty()) act {
+            var failure: Exception? = null
+            for (action in actions.asReversed()) try {
+                when (action) {
+                    is UndoAction.Closed -> service.undo(action.completion)
+                    is UndoAction.Deleted -> service.restoreDeleted(action.deleted)
+                    is UndoAction.FolderDeleted -> service.restoreFolder(action.deleted)
+                    is UndoAction.Moved -> moveBack(action)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Не вышло — возможность отменить остаётся, прежний порядок тоже.
+                board.update { it.copy(id = it.id + 1, undo = listOf(action) + it.undo) }
+                failure = e
             }
+            failure?.let { throw it }
         }
     }
 

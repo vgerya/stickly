@@ -57,6 +57,7 @@
     <string name="message_folder_deleted">Группа удалена, напоминания остались</string>
     <string name="message_folder_deleted_many">Удалено групп: %1$d</string>
     <string name="message_moved">Теперь в группе «%1$s»</string>
+    <string name="message_moved_many">Перенесено: %1$d</string>
     <string name="message_moved_out">Теперь без группы</string>
     <string name="message_gone">Напоминание уже удалено</string>
     <string name="message_already_done">Напоминание уже выполнено</string>

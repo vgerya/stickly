@@ -10,6 +10,7 @@
     <string name="groups_next_spoken">Ближайшее: %1$s, %2$s</string>
     <string name="groups_no_next">Ближайших нет</string>
     <string name="groups_is_empty">Пока пусто</string>
+    <string name="groups_hanging">Висит: %1$s</string>
     <string name="groups_others">Ещё: %1$s</string>
     <plurals name="groups_count">
         <item quantity="one">%1$d группа</item><item quantity="few">%1$d группы</item><item quantity="many">%1$d групп</item><item quantity="other">%1$d группы</item>

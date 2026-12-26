@@ -62,6 +62,7 @@ import com.stickly.res.message_folder_deleted
 import com.stickly.res.message_folder_deleted_many
 import com.stickly.res.message_gone
 import com.stickly.res.message_moved
+import com.stickly.res.message_moved_many
 import com.stickly.res.message_moved_out
 import com.stickly.res.message_skipped
 import com.stickly.res.message_skipped_many
@@ -139,9 +140,15 @@ fun SticklyApp(
     }
 
     val handled by rememberUpdatedState(onDeepLinkHandled)
+    val saved = rememberSaveableStateHolder()
+    val close = { key: Int ->
+        nav.close(key)
+        saved.removeState(key)
+        vm.clearStore(key)
+    }
     LaunchedEffect(deepLink) {
         if (deepLink == null) return@LaunchedEffect
-        openDeepLink(deepLink, service, nav, vm)
+        openDeepLink(deepLink, service, nav, vm, close)
         handled()
     }
 
@@ -152,12 +159,12 @@ fun SticklyApp(
         if (ReliabilityIssue.NOTIFICATIONS_DISABLED in issues && !onboardingPostponed) {
             OnboardingScreen({ bridge.fix(ReliabilityIssue.NOTIFICATIONS_DISABLED) }, { onboardingPostponed = true })
         } else {
-            Screens(service, bridge, vm, nav, list, issues)
+            Screens(service, bridge, vm, nav, list, issues, saved, close)
         }
     }
 }
 
-private suspend fun openDeepLink(link: DeepLink, service: ReminderService, nav: Navigator, vm: AppViewModel) {
+private suspend fun openDeepLink(link: DeepLink, service: ReminderService, nav: Navigator, vm: AppViewModel, close: (Int) -> Unit) {
     // Открытый редактор не закрываем: в нём может быть несохранённый черновик.
     fun showList() {
         (nav.top as? Overlay.Settings)?.let { nav.close(it.key) }
@@ -165,7 +172,7 @@ private suspend fun openDeepLink(link: DeepLink, service: ReminderService, nav: 
         nav.tab = Tab.LIST
     }
     when (link) {
-        is DeepLink.New -> { nav.sheet = null; nav.openEditor(null, folderId = link.folderId) }
+        is DeepLink.New -> { nav.sheet = null; nav.openNewFromLink(link.folderId)?.let(close) }
         is DeepLink.Open -> if (service.get(link.reminderId) != null) {
             nav.sheet = null
             nav.openEditor(link.reminderId)
@@ -189,16 +196,10 @@ private suspend fun openDeepLink(link: DeepLink, service: ReminderService, nav: 
 @Composable
 private fun Screens(
     service: ReminderService, bridge: PlatformBridge, vm: AppViewModel, nav: Navigator, list: ReminderListState?, issues: List<ReliabilityIssue>,
+    saved: SaveableStateHolder, close: (Int) -> Unit,
 ) {
-    val saved = rememberSaveableStateHolder()
     val top = nav.top
     var barHeight by remember { mutableIntStateOf(0) }
-
-    fun close(key: Int) {
-        nav.close(key)
-        saved.removeState(key)
-        vm.clearStore(key)
-    }
 
     // Объявлены раньше экранов: их собственные обработчики «Назад» важнее.
     BackHandler(top == null && nav.tab != Tab.LIST) { nav.tab = Tab.LIST }
@@ -232,6 +233,7 @@ private fun Screens(
                         onDeleted = vm::onDeleted,
                         onCreateFolder = vm::saveFolder,
                         initialFolderId = top.folderId,
+                        onDirtyChange = { nav.reportDirty(top.key, it) },
                     )
                 }
             }
@@ -241,7 +243,7 @@ private fun Screens(
         val gap = when (top) { null -> 80.dp; is Overlay.Editor -> 72.dp; is Overlay.Settings -> 0.dp; is Overlay.Group -> 80.dp }
         AppSnackbar(vm, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.ime.union(bottom).only(WindowInsetsSides.Bottom)).padding(bottom = gap))
     }
-    Sheets(service, vm, nav, list, ::close)
+    Sheets(service, vm, nav, list, close)
 }
 
 /** Действия карточек одинаковы в «Списке» и в группе; [folderId] — куда попадёт созданное отсюда. */
@@ -380,7 +382,6 @@ private fun AppSnackbar(vm: AppViewModel, modifier: Modifier) {
 @Composable
 private fun messageText(message: AppMessage): String = when (message) {
     is AppMessage.Text -> message.text
-    is AppMessage.Moved -> if (message.folder == null) stringResource(Res.string.message_moved_out) else stringResource(Res.string.message_moved, message.folder)
     is AppMessage.Snoozed -> snoozedText(message.until, message.today)
     AppMessage.Gone -> stringResource(Res.string.message_gone)
     AppMessage.AlreadyDone -> stringResource(Res.string.message_already_done)
@@ -395,7 +396,14 @@ private fun undoText(actions: List<UndoAction>): String {
     val skipped = actions.count { it is UndoAction.Closed && it.completion.skipped }
     val deleted = actions.count { it is UndoAction.Deleted }
     val folders = actions.count { it is UndoAction.FolderDeleted }
+    val moves = actions.filterIsInstance<UndoAction.Moved>()
+    val moved = moves.flatMapTo(HashSet()) { it.from.keys }.size // одно и то же могли переложить дважды
+    if (moves.size == 1 && actions.size == 1) {
+        val name = moves.single().to?.name ?: return stringResource(Res.string.message_moved_out)
+        return stringResource(Res.string.message_moved, name)
+    }
     return when (actions.size) {
+        moves.size -> stringResource(Res.string.message_moved_many, moved)
         deleted -> oneOrMany(deleted, Res.string.message_deleted, Res.string.message_deleted_many)
         folders -> oneOrMany(folders, Res.string.message_folder_deleted, Res.string.message_folder_deleted_many)
         done -> oneOrMany(done, Res.string.message_done, Res.string.message_done_many)
@@ -404,6 +412,7 @@ private fun undoText(actions: List<UndoAction>): String {
             if (deleted > 0) stringResource(Res.string.message_deleted_many, deleted) else null,
             if (folders > 0) stringResource(Res.string.message_folder_deleted_many, folders) else null,
             if (done > 0) stringResource(Res.string.message_done_many, done) else null,
+            if (moved > 0) stringResource(Res.string.message_moved_many, moved) else null,
             if (skipped > 0) stringResource(Res.string.message_skipped_short, skipped) else null,
         ).joinToString(", ").lowercase().replaceFirstChar { it.uppercaseChar() }
     }

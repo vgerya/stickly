@@ -28,10 +28,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,7 @@ import com.stickly.res.groups_count
 import com.stickly.res.groups_create
 import com.stickly.res.groups_empty_text
 import com.stickly.res.groups_empty_title
+import com.stickly.res.groups_hanging
 import com.stickly.res.groups_is_empty
 import com.stickly.res.groups_new
 import com.stickly.res.groups_next_spoken
@@ -62,6 +66,7 @@ import com.stickly.ui.theme.SticklyShapes
 import com.stickly.ui.theme.SticklySpacing
 import com.stickly.ui.theme.SticklyTheme
 import kotlinx.datetime.LocalDate
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -112,12 +117,13 @@ private fun GroupCard(group: GroupItem, today: LocalDate, onClick: () -> Unit, m
                 Text(folder?.name ?: stringResource(Res.string.groups_none), style = type.titleMedium, color = scheme.onSurface)
                 if (group.pinned > 0) PinnedBadge(group.pinned)
             }
-            NextLine(group, today)
-            if (group.others.isNotEmpty()) Text(
-                // Список и так обрезается одной строкой: длинную группу целиком не склеиваем.
-                stringResource(Res.string.groups_others, group.others.take(6).joinToString(", ")),
-                style = type.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            // Не больше четырёх строк. При крупном шрифте ближайшему нужны две — тогда уступает «Ещё».
+            val roomy = LocalDensity.current.fontScale < 1.3f
+            if (group.hanging.isNotEmpty()) TitlesLine(Res.string.groups_hanging, group.hanging, scheme.onSurface, type.bodyMedium)
+            NextLine(group, today, roomy)
+            if (group.others.isNotEmpty() && (roomy || group.hanging.isEmpty())) {
+                TitlesLine(Res.string.groups_others, group.others, scheme.onSurfaceVariant, type.bodySmall)
+            }
         }
         Spacer(Modifier.width(SticklySpacing.m))
         val spoken = pluralStringResource(Res.plurals.groups_active, group.active, group.active)
@@ -128,9 +134,16 @@ private fun GroupCard(group: GroupItem, today: LocalDate, onClick: () -> Unit, m
     }
 }
 
-/** «Завтра, 09:00  Выпить витамины»: время первым и целиком, название при нехватке места уходит на свою строку. */
+/** «Висит: Выпить витамины, Купить корм» одной строкой. */
 @Composable
-private fun NextLine(group: GroupItem, today: LocalDate) {
+private fun TitlesLine(label: StringResource, titles: List<String>, color: Color, style: TextStyle) {
+    // Строка всё равно обрежется: длинную группу целиком не склеиваем.
+    Text(stringResource(label, titles.take(6).joinToString(", ")), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** «Завтра, 09:00  Выпить витамины»: время первым и целиком. [oneLine] = false — название на своей строке, если не помещается. */
+@Composable
+private fun NextLine(group: GroupItem, today: LocalDate, oneLine: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
     val title = group.nextTitle
@@ -140,23 +153,29 @@ private fun NextLine(group: GroupItem, today: LocalDate) {
         Text(stringResource(text), style = style, color = scheme.onSurfaceVariant)
         return
     }
-    val time = occurrenceText(at, today, allDay = false)
+    val time = occurrenceText(at, today, group.nextAllDay)
     val spoken = stringResource(Res.string.groups_next_spoken, time, title)
-    FlowRow(Modifier.clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(SticklySpacing.s)) {
+    val modifier = Modifier.clearAndSetSemantics { contentDescription = spoken }
+    val content = @Composable {
         Text(time, style = style.copy(fontWeight = FontWeight.SemiBold), color = scheme.primary)
         Text(title, style = style, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+    if (oneLine) Row(modifier, horizontalArrangement = Arrangement.spacedBy(SticklySpacing.s)) { content() }
+    else FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(SticklySpacing.s)) { content() }
 }
 
+/** Булавка и число висящих; названия — строкой ниже. */
 @Composable
 private fun PinnedBadge(count: Int) {
     val colors = SticklyTheme.colors
+    val spoken = pluralStringResource(Res.plurals.list_pinned_count, count, count)
     Row(
-        Modifier.clip(SticklyShapes.pill).background(colors.badge).padding(start = 6.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+        Modifier.clip(SticklyShapes.pill).background(colors.badge).padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
+            .clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.PushPin, null, Modifier.size(14.dp), tint = colors.onBadge)
-        Spacer(Modifier.width(4.dp))
-        Text(pluralStringResource(Res.plurals.list_pinned_count, count, count), style = MaterialTheme.typography.labelMedium, color = colors.onBadge)
+        Spacer(Modifier.width(3.dp))
+        Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = colors.onBadge)
     }
 }

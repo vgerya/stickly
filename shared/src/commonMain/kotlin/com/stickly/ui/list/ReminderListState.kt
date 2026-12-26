@@ -53,10 +53,14 @@ data class GroupItem(
     val pinned: Int,
     val active: Int,
     val done: Int,
-    /** Ближайшее из ещё не висящих и момент, когда оно повиснет. */
+    /** Чьё событие ближайшее и когда оно. Может быть и у висящего: тогда это его следующее повторение. */
     val nextTitle: String?,
     val nextAt: LocalDateTime?,
-    /** Остальные активные, кроме ближайшего: сначала висящие, потом по времени. */
+    /** Показывать «весь день» вместо времени. */
+    val nextAllDay: Boolean,
+    /** Названия висящих, самые старые первыми. */
+    val hanging: List<String>,
+    /** Остальные активные по времени: не висящие и не ближайшее. */
     val others: List<String>,
 )
 
@@ -123,7 +127,8 @@ fun reminderListState(
     val order = compareBy<ReminderItem>({ it.at }, { it.id })
     val upcoming = byState[1].orEmpty().sortedWith(order).groupBy { sectionOf(it.at.date, today) }
     val pinned = byState[0].orEmpty().sortedWith(order)
-    val activeByFolder = (pinned + byState[1].orEmpty().sortedWith(order)).groupBy { it.folderId }
+    val pinnedByFolder = pinned.groupBy { it.folderId }
+    val waitingByFolder = byState[1].orEmpty().sortedWith(order).groupBy { it.folderId }
     return ReminderListState(
         today = today,
         pinned = pinned,
@@ -133,7 +138,10 @@ fun reminderListState(
             GroupItem(
                 folder = s.folder, pinned = s.pinned, active = s.active, done = s.done,
                 nextTitle = s.next?.title, nextAt = s.nextAt?.toLocalDateTime(zone),
-                others = activeByFolder[s.folder?.id].orEmpty().filter { it.id != s.next?.id }.map { it.title },
+                // Отложили на час — важен час, а не «весь день».
+                nextAllDay = s.next?.let { it.allDay && it.snoozedUntil != s.nextAt } ?: false,
+                hanging = pinnedByFolder[s.folder?.id].orEmpty().map { it.title },
+                others = waitingByFolder[s.folder?.id].orEmpty().filter { it.id != s.next?.id }.map { it.title },
             )
         },
         folders = folders,
