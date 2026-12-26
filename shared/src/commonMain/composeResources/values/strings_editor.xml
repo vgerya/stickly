@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_title_new">Новое напоминание</string>
+    <string name="editor_title_edit">Напоминание</string>
+    <string name="editor_delete">Удалить</string>
+    <string name="editor_cancel">Отмена</string>
+    <string name="editor_save">Сохранить</string>
+    <string name="editor_name_hint">Что не забыть?</string>
+    <string name="editor_notes_hint">Заметка</string>
+
+    <string name="editor_quick_now">Сейчас</string>
+    <string name="editor_quick_hour">Через час</string>
+    <string name="editor_quick_evening">Вечером</string>
+    <string name="editor_quick_tomorrow">Завтра утром</string>
+
+    <string name="editor_all_day">Весь день</string>
+    <string name="editor_date">Дата</string>
+    <string name="editor_date_in_repeat">Задаётся в повторе</string>
+    <string name="editor_next">Ближайшее: %1$s</string>
+    <string name="editor_current">Текущее: %1$s</string>
+    <string name="editor_time">Время</string>
+    <string name="editor_time_all_day">Во сколько повесить</string>
+    <string name="editor_time_passed">Это время уже прошло — напоминание повиснет сразу</string>
+    <string name="editor_time_now">Повиснет сразу после сохранения</string>
+    <string name="editor_lead">Повесить заранее</string>
+    <string name="editor_lead_none">В момент события</string>
+    <plurals name="editor_minutes">
+        <item quantity="one">%1$d минута</item><item quantity="few">%1$d минуты</item><item quantity="many">%1$d минут</item><item quantity="other">%1$d минуты</item>
+    </plurals>
+    <plurals name="editor_hours">
+        <item quantity="one">%1$d час</item><item quantity="few">%1$d часа</item><item quantity="many">%1$d часов</item><item quantity="other">%1$d часа</item>
+    </plurals>
+    <plurals name="editor_days">
+        <item quantity="one">%1$d день</item><item quantity="few">%1$d дня</item><item quantity="many">%1$d дней</item><item quantity="other">%1$d дня</item>
+    </plurals>
+
+    <string name="editor_repeat">Повтор</string>
+    <string name="editor_repeat_none">Не повторять</string>
+    <string name="editor_repeat_day">День</string>
+    <string name="editor_repeat_week">Неделя</string>
+    <string name="editor_repeat_month">Месяц</string>
+    <string name="editor_repeat_year">Год</string>
+    <string name="editor_repeat_dates">Выбранные даты</string>
+    <string name="editor_month_day">%1$d-го числа</string>
+    <string name="editor_short_months">В коротких месяцах — в последний день</string>
+    <string name="editor_leap_day">В обычные годы — 28 февраля</string>
+    <string name="editor_dates_chosen">Выбрано: %1$d</string>
+    <string name="editor_end">Закончить</string>
+    <string name="editor_end_never">Никогда</string>
+    <string name="editor_end_until">До даты</string>
+    <string name="editor_end_count">Число раз</string>
+    <plurals name="editor_times">
+        <item quantity="one">%1$d раз</item><item quantity="few">%1$d раза</item><item quantity="many">%1$d раз</item><item quantity="other">%1$d раза</item>
+    </plurals>
+
+    <string name="editor_history">История</string>
+    <string name="editor_history_done">Выполнено</string>
+    <string name="editor_history_skipped">Пропущено</string>
+
+    <string name="editor_leave_title">Сохранить изменения?</string>
+    <string name="editor_leave_title_unnamed">Выйти без сохранения?</string>
+    <string name="editor_leave_unnamed">У напоминания нет названия, поэтому сохранить его нельзя.</string>
+    <string name="editor_leave_discard">Не сохранять</string>
+    <string name="editor_leave_stay">Остаться</string>
+
+    <string name="editor_saved_pinned">Уже висит</string>
+    <string name="editor_saved_finished">Сохранено. Повторений больше не будет</string>
+    <string name="editor_saved_today">Повиснет сегодня в %1$s</string>
+    <string name="editor_saved_tomorrow">Повиснет завтра в %1$s</string>
+    <!-- «Повиснет 29 декабря в 09:00» -->
+    <string name="editor_saved_date">Повиснет %1$d %2$s в %3$s</string>
+    <string name="editor_saved_date_year">Повиснет %1$d %2$s %3$d в %4$s</string>
+    <string name="editor_failed">Не получилось. Попробуйте ещё раз</string>
+</resources>
