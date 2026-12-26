@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="device_database" path="." />
+    <exclude domain="device_database" path="stickly.db.corrupt" />
+    <exclude domain="device_database" path="stickly.db.tmp" />
 </full-backup-content>

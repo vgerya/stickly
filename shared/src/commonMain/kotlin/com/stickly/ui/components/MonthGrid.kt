@@ -143,7 +143,8 @@ private fun DayCell(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = description; this.selected = isSelected }
             .padding(top = if (style == MonthGridStyle.PICKER) (height - 2.dp - number) / 2 else 2.dp)
-            .alpha(if (inMonth && enabled) 1f else 0.4f),
+            // В выборе даты соседний месяц доступен: он спокойнее, но не «погашен», как недоступные дни.
+            .alpha(when { !enabled -> 0.38f; inMonth || style == MonthGridStyle.PICKER -> 1f; else -> 0.6f }),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -152,7 +153,7 @@ private fun DayCell(
         ) {
             Text(
                 date.day.toString(), style = type.labelLarge, maxLines = 1, softWrap = false,
-                color = when { isToday -> scheme.onPrimary; isSelected -> scheme.onPrimaryContainer; else -> scheme.onSurface },
+                color = when { isToday -> scheme.onPrimary; isSelected -> scheme.onPrimaryContainer; !inMonth -> scheme.onSurfaceVariant; else -> scheme.onSurface },
             )
         }
         Spacer(Modifier.height(2.dp))

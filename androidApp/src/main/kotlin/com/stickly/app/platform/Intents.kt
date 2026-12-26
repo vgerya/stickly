@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import com.stickly.app.MainActivity
 import com.stickly.app.receiver.ActionReceiver
 import com.stickly.app.receiver.AlarmReceiver
@@ -24,6 +25,7 @@ object Intents {
     private const val SNOOZE = "com.stickly.app.action.SNOOZE"
     private const val NEW = "com.stickly.app.action.NEW"
     private const val EXTRA_TOKEN = "token"
+    private const val EXTRA_CONTENT = "content"
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
     private fun uri(id: Long): Uri = Uri.parse("stickly://reminder/$id")
@@ -36,10 +38,14 @@ object Intents {
     /** Состояние, для которого нарисована кнопка: защищает от двойного нажатия и устаревших уведомлений. */
     fun tokenOf(reminder: Reminder): String = "${reminder.next}|${reminder.snoozedUntil}"
 
-    fun broadcast(context: Context, action: String, reminder: Reminder): PendingIntent = PendingIntent.getBroadcast(
+    /** Слепок уведомления, лежащий в его deleteIntent: вернуть смахнутое можно, не дожидаясь базы. */
+    fun content(intent: Intent): Bundle? = intent.getBundleExtra(EXTRA_CONTENT)
+
+    fun broadcast(context: Context, action: String, reminder: Reminder, content: Bundle? = null): PendingIntent = PendingIntent.getBroadcast(
         context, 0,
         Intent(context, ActionReceiver::class.java).setAction(action).setData(uri(reminder.id))
             .putExtra(EXTRA_TOKEN, tokenOf(reminder))
+            .apply { content?.let { putExtra(EXTRA_CONTENT, it) } }
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
         FLAGS,
     )
@@ -50,7 +56,10 @@ object Intents {
 
     fun alarm(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
         context, if (action == SAFETY) 1 else 0,
-        Intent(context, AlarmReceiver::class.java).setAction(action).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+        // Срочному broadcast система даёт 10 секунд вместе с холодным стартом, потом убивает процесс.
+        // Страховочный — обычный (60 секунд): он должен справиться там, где срочный не успел.
+        Intent(context, AlarmReceiver::class.java).setAction(action)
+            .addFlags(if (action == SAFETY) 0 else Intent.FLAG_RECEIVER_FOREGROUND),
         FLAGS,
     )
 

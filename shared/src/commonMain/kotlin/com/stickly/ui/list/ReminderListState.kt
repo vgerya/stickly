@@ -33,7 +33,7 @@ data class ReminderItem(
     val allDay: Boolean,
     val recurrence: Recurrence?,
     val startDate: LocalDate,
-    /** Повторение, которое видит пользователь; null — всё выполнено. */
+    /** Текущее незакрытое повторение (reminder.next) — его ждут «Выполнено» и «Отложить»; null — всё выполнено. */
     val occurrence: LocalDateTime?,
     /** Сколько повторений пропущено сверх текущего. */
     val missed: Int = 0,
@@ -67,14 +67,17 @@ data class ReminderListState(
     private fun String.normalized() = lowercase().replace('ё', 'е')
 }
 
+/** Порядок записей истории: последняя закрытая — наибольшая. */
+val CompletionOrder: Comparator<Completion> = compareBy({ it.completedAt }, { it.occurrence }, { it.id })
+
+/** Последнее закрытие каждого напоминания: только его и можно «Вернуть». */
+fun latestCompletions(history: List<Completion>): Map<Long, Completion> =
+    history.groupBy { it.reminderId }.mapValues { (_, list) -> list.maxWith(CompletionOrder) }
+
 /** Раскладывает напоминания по секциям экрана на момент [now]. */
 fun reminderListState(reminders: List<Reminder>, history: List<Completion>, now: Instant, zone: TimeZone): ReminderListState {
     val today = now.toLocalDateTime(zone).date
-    val lastCompletion = HashMap<Long, Completion>()
-    history.forEach { c ->
-        val known = lastCompletion[c.reminderId]
-        if (known == null || compareValuesBy(c, known, { it.completedAt }, { it.id }) > 0) lastCompletion[c.reminderId] = c
-    }
+    val lastCompletion = latestCompletions(history)
     val items = reminders.map { it.toItem(lastCompletion[it.id], now, zone) }
     val byState = items.groupBy {
         when (it.state) {
@@ -96,7 +99,7 @@ fun reminderListState(reminders: List<Reminder>, history: List<Completion>, now:
 /** Через сколько список может измениться сам: ближайшее закрепление, полночь, но не реже раза в минуту. */
 fun timeToNextChange(reminders: List<Reminder>, now: Instant, zone: TimeZone): Duration {
     val midnight = now.toLocalDateTime(zone).date.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone)
-    val due = reminders.mapNotNull { r -> ReminderEngine.triggerAt(r, zone)?.takeIf { it > now } }.minOrNull()
+    val due = reminders.mapNotNull { r -> ReminderEngine.nextChange(r, now, zone)?.takeIf { it > now } }.minOrNull()
     return minOf(due ?: midnight, midnight, now + 1.minutes) - now
 }
 
@@ -109,25 +112,26 @@ private fun sectionOf(date: LocalDate, today: LocalDate): ListSectionKind = when
 
 private fun Reminder.toItem(last: Completion?, now: Instant, zone: TimeZone): ReminderItem {
     val current = next
-    val due = if (ReminderEngine.isPinned(this, now, zone)) ReminderEngine.dueCount(this, now, zone).coerceAtLeast(1) else 0
+    // Та же функция, что и у шторки: показываем последнее наступившее повторение и сколько пропущено до него.
+    val pinned = ReminderEngine.pinned(this, now, zone)
     val snooze = snoozedUntil?.takeIf { it > now }
     return ReminderItem(
         id = id, title = title, notes = notes, color = color,
         state = when {
             current == null -> ReminderCardState.DONE
-            due > 1 -> ReminderCardState.OVERDUE
-            due == 1 -> ReminderCardState.PINNED
+            pinned != null -> if (pinned.missed > 0) ReminderCardState.OVERDUE else ReminderCardState.PINNED
             snooze != null -> ReminderCardState.SNOOZED
             else -> ReminderCardState.UPCOMING
         },
         at = when {
             current == null -> last?.completedAt?.toLocalDateTime(zone) ?: startDate.atTime(time)
+            pinned != null -> pinned.occurrence
             snooze != null -> snooze.toLocalDateTime(zone)
             else -> current
         },
         allDay = allDay && current != null,
         recurrence = recurrence, startDate = startDate, occurrence = current,
-        missed = (due - 1).coerceAtLeast(0),
+        missed = pinned?.missed ?: 0,
         restore = last.takeIf { current == null },
     )
 }

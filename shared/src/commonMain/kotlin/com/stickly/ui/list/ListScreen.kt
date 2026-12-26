@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import com.stickly.core.data.StorageRecovery
 import com.stickly.core.model.Completion
 import com.stickly.res.Res
 import com.stickly.res.action_back
@@ -69,6 +71,10 @@ import com.stickly.res.list_section_tomorrow
 import com.stickly.res.list_section_week
 import com.stickly.res.list_settings
 import com.stickly.res.list_title
+import com.stickly.res.recovery_lost
+import com.stickly.res.recovery_ok
+import com.stickly.res.recovery_restored
+import com.stickly.res.recovery_title
 import com.stickly.res.search_clear
 import com.stickly.res.search_empty_text
 import com.stickly.res.search_empty_title
@@ -81,6 +87,7 @@ import com.stickly.ui.components.EmptyState
 import com.stickly.ui.components.HeaderAction
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.LargeTitleScaffold
+import com.stickly.ui.components.NoticeCard
 import com.stickly.ui.components.ReminderCard
 import com.stickly.ui.components.ReminderCardState
 import com.stickly.ui.components.SectionHeader
@@ -108,12 +115,13 @@ interface ListActions {
     fun restore(completion: Completion)
     fun settings()
     fun fix(issue: ReliabilityIssue)
+    fun acknowledgeRecovery()
 }
 
 /** Экран «Список». [state] = null — ещё загружается; [issue] — самая важная проблема надёжности. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun ListScreen(state: ReminderListState?, issue: ReliabilityIssue?, actions: ListActions, modifier: Modifier = Modifier) {
+fun ListScreen(state: ReminderListState?, issue: ReliabilityIssue?, recovery: StorageRecovery?, actions: ListActions, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query
@@ -121,13 +129,13 @@ fun ListScreen(state: ReminderListState?, issue: ReliabilityIssue?, actions: Lis
         BackHandler(true) { query = null }
         SearchScreen(state, searching, { query = it }, { query = null }, actions, modifier)
     } else {
-        MainList(state, issue, listState, { query = "" }, actions, modifier)
+        MainList(state, issue, recovery, listState, { query = "" }, actions, modifier)
     }
 }
 
 @Composable
 private fun MainList(
-    state: ReminderListState?, issue: ReliabilityIssue?, listState: LazyListState,
+    state: ReminderListState?, issue: ReliabilityIssue?, recovery: StorageRecovery?, listState: LazyListState,
     onSearch: () -> Unit, actions: ListActions, modifier: Modifier,
 ) {
     var showDone by rememberSaveable { mutableStateOf(false) }
@@ -135,7 +143,7 @@ private fun MainList(
         title = stringResource(Res.string.list_title),
         modifier = modifier,
         subtitle = when {
-            state == null -> null
+            state == null -> "" // место под подпись занято сразу, чтобы список не прыгнул
             state.pinned.isEmpty() -> stringResource(Res.string.list_nothing_pinned)
             else -> pluralStringResource(Res.plurals.list_pinned_count, state.pinned.size, state.pinned.size)
         },
@@ -154,6 +162,13 @@ private fun MainList(
         ) {
             // Пустой якорь: без него карточка, вернувшаяся в начало («Отменить», наступило время), осталась бы за верхним краем.
             item(key = "top", contentType = "top") { Box(Modifier.fillMaxWidth()) }
+            if (recovery != null) item(key = "recovery", contentType = "issue") {
+                NoticeCard(
+                    stringResource(Res.string.recovery_title),
+                    stringResource(if (recovery == StorageRecovery.RESTORED) Res.string.recovery_restored else Res.string.recovery_lost),
+                    stringResource(Res.string.recovery_ok), actions::acknowledgeRecovery, Modifier.animateItem(), Icons.Rounded.Warning,
+                )
+            }
             if (issue != null) item(key = "issue", contentType = "issue") {
                 ReliabilityNotice(issue, { actions.fix(issue) }, Modifier.animateItem())
             }

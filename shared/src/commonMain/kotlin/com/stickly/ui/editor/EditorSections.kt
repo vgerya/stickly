@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -40,10 +41,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.Completion
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Reminder
 import com.stickly.res.Res
+import com.stickly.res.action_restore
 import com.stickly.res.editor_all_day
 import com.stickly.res.editor_current
 import com.stickly.res.editor_date
@@ -59,6 +62,8 @@ import com.stickly.res.editor_history_done
 import com.stickly.res.editor_history_skipped
 import com.stickly.res.editor_hours
 import com.stickly.res.editor_lead
+import com.stickly.res.editor_lead_amount
+import com.stickly.res.editor_lead_custom
 import com.stickly.res.editor_lead_none
 import com.stickly.res.editor_leap_day
 import com.stickly.res.editor_minutes
@@ -83,6 +88,9 @@ import com.stickly.res.editor_time_all_day
 import com.stickly.res.editor_time_now
 import com.stickly.res.editor_time_passed
 import com.stickly.res.editor_times
+import com.stickly.res.editor_unit_days
+import com.stickly.res.editor_unit_hours
+import com.stickly.res.editor_unit_minutes
 import com.stickly.ui.calendar.MonthCalendar
 import com.stickly.ui.calendar.MonthChooser
 import com.stickly.ui.calendar.rememberMonthPagerState
@@ -91,9 +99,12 @@ import com.stickly.ui.components.ColorPicker
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
 import com.stickly.ui.components.MonthGridStyle
+import com.stickly.ui.components.NumberStepper
 import com.stickly.ui.components.SegmentedChoice
 import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.Stepper
+import com.stickly.ui.components.SticklyButton
+import com.stickly.ui.components.SticklyButtonStyle
 import com.stickly.ui.components.TimeWheelPicker
 import com.stickly.ui.components.WeekdayPicker
 import com.stickly.ui.format.everyText
@@ -102,6 +113,7 @@ import com.stickly.ui.format.occurrenceText
 import com.stickly.ui.format.recurrenceText
 import com.stickly.ui.format.shortDate
 import com.stickly.ui.format.timeText
+import com.stickly.ui.list.CompletionOrder
 import com.stickly.ui.theme.SticklySizes
 import com.stickly.ui.theme.SticklySpacing
 import kotlin.time.Instant
@@ -134,7 +146,7 @@ internal fun NameIsland(form: EditorState, onChange: (EditorState) -> Unit, focu
         )
         ColorPicker(
             form.color, { onChange(form.copy(color = it)) },
-            Modifier.padding(start = SticklySpacing.m, end = SticklySpacing.m, bottom = SticklySpacing.m),
+            Modifier.padding(start = SticklySpacing.s, end = SticklySpacing.s, bottom = SticklySpacing.m),
         )
     }
 }
@@ -187,7 +199,11 @@ internal fun WhenIsland(
 ) {
     val today = now.toLocalDateTime(zone).date
     // Правило может начаться не в день «Дата», а у начатого повтора показываем, где он сейчас.
-    val next = if (isNew || stored != null) form.preview(stored, now, zone).next else null
+    val preview = if (isNew || stored != null) form.preview(stored, now, zone) else null
+    val next = preview?.next
+    // Как в списке и шторке: у висящего — последнее наступившее повторение.
+    val pinned = preview?.let { ReminderEngine.pinned(it, now, zone) }?.occurrence
+    val shown = pinned ?: next
     val byDates = form.repeat == RepeatKind.DATES
     Island {
         SettingRow(
@@ -200,9 +216,9 @@ internal fun WhenIsland(
             value = shortDate(form.date, today),
             supportingText = when {
                 byDates -> stringResource(Res.string.editor_date_in_repeat)
-                next == null || next.date == form.date -> null
-                next.date < today -> stringResource(Res.string.editor_current, shortDate(next.date, today))
-                else -> stringResource(Res.string.editor_next, shortDate(next.date, today))
+                shown == null || shown.date == form.date -> null
+                pinned != null -> stringResource(Res.string.editor_current, shortDate(shown.date, today))
+                else -> stringResource(Res.string.editor_next, shortDate(shown.date, today))
             },
             enabled = !byDates,
             onClick = { onToggle(EditorSection.DATE) },
@@ -229,7 +245,8 @@ internal fun WhenIsland(
         )
         if (!form.allDay) {
             IslandDivider()
-            val options = (EditorState.LEAD_OPTIONS + baseline.leadMinutes + form.leadMinutes).distinct().sorted()
+            val options = EditorState.LEAD_OPTIONS
+            var custom by rememberSaveable { mutableStateOf(form.leadMinutes !in options) }
             SettingRow(
                 stringResource(Res.string.editor_lead), icon = Icons.Rounded.NotificationsActive,
                 value = leadText(form.leadMinutes),
@@ -237,13 +254,36 @@ internal fun WhenIsland(
                 expanded = expanded == EditorSection.LEAD,
                 expandedContent = {
                     Reveal {
-                        ChipGroup(options.map { leadText(it) }, options.indexOf(form.leadMinutes), { onChange(form.copy(leadMinutes = options[it])) })
+                        ChipGroup(
+                            options.map { leadText(it) } + stringResource(Res.string.editor_lead_custom),
+                            if (custom) options.size else options.indexOf(form.leadMinutes),
+                            { index ->
+                                custom = index == options.size
+                                onChange(form.copy(leadMinutes = options.getOrNull(index) ?: form.leadMinutes.takeIf { it > 0 } ?: DEFAULT_CUSTOM_LEAD))
+                            },
+                        )
+                        if (custom) CustomLead(form.leadMinutes, { onChange(form.copy(leadMinutes = it)) })
                     }
                 },
             )
         }
     }
 }
+
+/** «Другое»: число и единица. */
+@Composable
+private fun CustomLead(minutes: Int, onChange: (Int) -> Unit) {
+    var unit by rememberSaveable { mutableStateOf(LeadUnit.of(minutes)) }
+    val amount = (minutes / unit.minutes).coerceAtLeast(1)
+    NumberStepper(amount, { onChange(it * unit.minutes) }, stringResource(Res.string.editor_lead_amount), range = 1..LeadUnit.MAX_AMOUNT)
+    SegmentedChoice(
+        listOf(stringResource(Res.string.editor_unit_minutes), stringResource(Res.string.editor_unit_hours), stringResource(Res.string.editor_unit_days)),
+        unit.ordinal,
+        { unit = LeadUnit.entries[it]; onChange(amount * unit.minutes) },
+    )
+}
+
+private const val DEFAULT_CUSTOM_LEAD = 15
 
 @Composable
 private fun leadText(minutes: Int): String = when {
@@ -349,6 +389,7 @@ private fun EndOptions(form: EditorState, today: LocalDate, onChange: (EditorSta
 @Composable
 internal fun HistoryIsland(
     records: List<Completion>, allDay: Boolean, today: LocalDate, expanded: EditorSection?, onToggle: (EditorSection) -> Unit,
+    onRestore: (Completion) -> Unit,
 ) {
     Island {
         SettingRow(
@@ -357,17 +398,20 @@ internal fun HistoryIsland(
             expanded = expanded == EditorSection.HISTORY,
             expandedContent = {
                 Reveal {
-                    records.sortedByDescending { it.completedAt }.take(HISTORY_ROWS).forEach { record ->
-                        FlowRow(
-                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            val style = MaterialTheme.typography.bodyMedium
-                            Text(occurrenceText(record.occurrence, today, allDay), style = style, color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                stringResource(if (record.skipped) Res.string.editor_history_skipped else Res.string.editor_history_done),
-                                style = style, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    records.sortedWith(CompletionOrder.reversed()).take(HISTORY_ROWS).forEachIndexed { index, record ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                                Text(
+                                    occurrenceText(record.occurrence, today, allDay),
+                                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    stringResource(if (record.skipped) Res.string.editor_history_skipped else Res.string.editor_history_done),
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            // Нажали «Выполнено» случайно, в том числе в шторке, — последнее закрытие можно откатить.
+                            if (index == 0) SticklyButton(stringResource(Res.string.action_restore), { onRestore(record) }, style = SticklyButtonStyle.TEXT)
                         }
                     }
                 }

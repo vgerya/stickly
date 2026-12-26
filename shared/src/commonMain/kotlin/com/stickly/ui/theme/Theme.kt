@@ -29,7 +29,7 @@ object SticklySpacing {
     /** Внутри острова. */
     val island = 20.dp
     /** Низ списка под FAB. */
-    val listBottom = 104.dp
+    val listBottom = 112.dp
 }
 
 object SticklySizes {

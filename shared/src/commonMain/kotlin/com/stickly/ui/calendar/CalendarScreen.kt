@@ -63,12 +63,14 @@ import com.stickly.ui.format.dayTitle
 import com.stickly.ui.format.recurrenceText
 import com.stickly.ui.format.snoozedText
 import com.stickly.ui.format.timeText
+import com.stickly.ui.list.latestCompletions
 import com.stickly.ui.theme.SticklySpacing
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
@@ -102,9 +104,10 @@ fun CalendarScreen(
     contentPadding: PaddingValues,
     onOpen: (Long) -> Unit,
     onSnooze: (Long) -> Unit,
-    onCompleted: (Completion) -> Unit,
+    onComplete: (Long, LocalDateTime?) -> Unit,
     onActions: (Long) -> Unit,
     onNew: (LocalDate) -> Unit,
+    onRestore: (Completion) -> Unit,
 ) {
     val now by rememberNow(service)
     val zone = service.timeZone()
@@ -156,6 +159,7 @@ fun CalendarScreen(
         bottomBar = { Spacer(Modifier.height(contentPadding.calculateBottomPadding())) },
         floatingActionButton = { SticklyFab(stringResource(Res.string.calendar_new), { onNew(selected) }) },
     ) { inner ->
+        val latest = remember(history) { latestCompletions(history.orEmpty()) }
         val loaded = reminders != null && history != null
         val day = remember(selected, reminders, history, now, zone) { occurrences(selected, selected) }
         LazyColumn(
@@ -182,9 +186,9 @@ fun CalendarScreen(
                 }
                 items(day, key = { "${it.reminder.id}/${it.occurrence}" }) { item ->
                     Box(Modifier.animateItem().widthIn(max = MaxWidth).padding(bottom = SticklySpacing.s)) {
-                        OccurrenceCard(item, now, zone, onOpen, onSnooze, onActions) {
-                            scope.launch { service.complete(item.reminder.id, occurrence = item.reminder.next)?.let(onCompleted) }
-                        }
+                        OccurrenceCard(item, now, zone, onOpen, onSnooze, onActions, { onComplete(item.reminder.id, item.reminder.next) },
+                            restore = latest[item.reminder.id]?.takeIf { item.isClosed && it.occurrence == item.occurrence }, onRestore = onRestore,
+                        )
                     }
                 }
                 if (loaded && day.isEmpty()) item(key = "empty") {
@@ -216,21 +220,24 @@ private fun LocalDate.sameMonth(other: LocalDate) = year == other.year && month 
 private fun OccurrenceCard(
     item: CalendarOccurrence, now: Instant, zone: TimeZone,
     onOpen: (Long) -> Unit, onSnooze: (Long) -> Unit, onActions: (Long) -> Unit, onDone: () -> Unit,
+    restore: Completion?, onRestore: (Completion) -> Unit,
 ) {
     val reminder = item.reminder
     val isCurrent = item.occurrence == reminder.next && !item.isClosed
-    val due = if (item.status == OccurrenceStatus.OVERDUE) ReminderEngine.dueCount(reminder, now, zone) else 0
+    val pinned = if (item.isClosed) null else ReminderEngine.pinned(reminder, now, zone)
+    // Счётчик — на той же карточке, что в списке и шторке: на последнем наступившем повторении.
+    val missed = pinned?.takeIf { it.occurrence == item.occurrence }?.missed ?: 0
     val state = when {
         item.isClosed -> ReminderCardState.DONE
-        due > 1 -> ReminderCardState.OVERDUE
+        missed > 0 -> ReminderCardState.OVERDUE
         item.status == OccurrenceStatus.OVERDUE -> ReminderCardState.PINNED
         // Повешено заранее: событие ещё впереди, но листок уже в шторке.
-        isCurrent && ReminderEngine.isPinned(reminder, now, zone) -> ReminderCardState.PINNED
+        pinned?.occurrence == item.occurrence -> ReminderCardState.PINNED
         item.status == OccurrenceStatus.SNOOZED -> ReminderCardState.SNOOZED
         else -> ReminderCardState.UPCOMING
     }
     // Действия относятся к текущему повторению; у будущих их нет.
-    val actionable = isCurrent || item.status == OccurrenceStatus.OVERDUE
+    val actionable = isCurrent || pinned?.occurrence == item.occurrence || item.status == OccurrenceStatus.OVERDUE
     ReminderCard(
         title = reminder.title,
         timeText = when {
@@ -244,9 +251,10 @@ private fun OccurrenceCard(
         onClick = { onOpen(reminder.id) },
         notes = reminder.notes,
         repeatText = reminder.recurrence?.let { recurrenceText(it, reminder.startDate) },
-        missedText = if (due > 1) stringResource(Res.string.calendar_missed, due - 1) else null,
+        missedText = if (missed > 0) stringResource(Res.string.calendar_missed, missed) else null,
         onLongClick = { onActions(reminder.id) },
         onDone = if (actionable) onDone else null,
         onSnooze = if (actionable) ({ onSnooze(reminder.id) }) else null,
+        onRestore = if (restore != null) ({ onRestore(restore) }) else null,
     )
 }

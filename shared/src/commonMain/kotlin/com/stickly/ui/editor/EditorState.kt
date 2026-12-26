@@ -35,6 +35,17 @@ enum class MonthlyChoice { DAY_OF_MONTH, NTH_WEEKDAY, LAST_WEEKDAY }
 /** Порядок — как в сегментах «Закончить». */
 enum class EndKind { NEVER, UNTIL, COUNT }
 
+/** Единицы «Повесить заранее → Другое». */
+enum class LeadUnit(val minutes: Int) {
+    MINUTES(1), HOURS(60), DAYS(24 * 60);
+
+    companion object {
+        const val MAX_AMOUNT = 999
+        /** Самая крупная единица, в которой [minutes] — целое число. */
+        fun of(minutes: Int): LeadUnit = entries.last { minutes % it.minutes == 0 && minutes >= it.minutes || it == MINUTES }
+    }
+}
+
 /**
  * Черновик редактора: всё, что видно на экране, и правила его изменения. Неизменяемый, без Compose и без часов.
  * Настройки скрытых режимов (дни недели, конец, «заранее») не теряются при переключении туда и обратно.

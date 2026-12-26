@@ -42,7 +42,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             SticklyApp(app.graph.service, bridge, deepLink, onDeepLinkHandled = ::consumeDeepLink)
         }
-        if (savedInstanceState == null && !askedBefore()) requestNotifications()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -66,7 +65,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** false — системный диалог не нужен или больше не показывается, остаются только настройки. */
-    private fun requestNotifications(): Boolean {
+    internal fun requestNotifications(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         val permission = Manifest.permission.POST_NOTIFICATIONS
         if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return false

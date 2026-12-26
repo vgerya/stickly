@@ -18,6 +18,8 @@
     <string name="state_collapsed">Свёрнуто</string>
     <string name="wheel_hours">Часы</string>
     <string name="wheel_minutes">Минуты</string>
+    <string name="wheel_type">Ввести цифрами</string>
+    <string name="time_range_hint">Часы 0–23, минуты 0–59</string>
     <string-array name="weekdays_short">
         <item>Пн</item><item>Вт</item><item>Ср</item><item>Чт</item><item>Пт</item><item>Сб</item><item>Вс</item>
     </string-array>

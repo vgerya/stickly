@@ -15,7 +15,7 @@ import kotlinx.datetime.isoDayNumber
  * Значения по умолчанию не пишутся. Незнакомые ключи и битые значения при чтении пропускаются,
  * строка без понятной частоты даёт null (напоминание станет разовым, но не пропадёт).
  */
-internal object RecurrenceCodec {
+object RecurrenceCodec {
     fun encode(recurrence: Recurrence): String = when (recurrence) {
         is Recurrence.Dates -> "dates;" + recurrence.dates.sorted().joinToString(",")
         is Recurrence.Rule -> buildString {

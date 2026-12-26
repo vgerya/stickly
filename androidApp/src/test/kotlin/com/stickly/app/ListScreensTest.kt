@@ -28,6 +28,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.semantics.SemanticsActions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.stickly.core.data.ReminderRepository
+import com.stickly.core.data.StorageRecovery
 import com.stickly.core.engine.ReminderService
 import com.stickly.core.model.Completion
 import com.stickly.core.model.Frequency
@@ -45,6 +47,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -85,6 +88,7 @@ private fun reminder(
     recurrence = recurrence, next = if (done) null else date.atTime(hour, minute), snoozedUntil = snoozedUntil, createdAt = Now - 48.hours,
 )
 
+private const val FAILED = "Не получилось. Попробуйте ещё раз"
 private val Daily = Recurrence.Rule(Frequency.DAILY)
 
 private fun sample() = FakeReminderRepository(
@@ -116,12 +120,15 @@ class ListScreensTest {
     private val bridge = TestBridge()
     private var link by mutableStateOf<DeepLink?>(null)
     private lateinit var repo: FakeReminderRepository
+    private lateinit var faulty: FaultyRepository
 
     @Before fun resources() = initComposeResources()
 
     private fun start(data: FakeReminderRepository = sample(), fontScale: Float = 1f) {
         repo = data
-        val service = ReminderService(data, { }, clock, { Zone })
+        faulty = FaultyRepository(data)
+        val service = ReminderService(faulty, { }, clock, { Zone })
+        runBlocking { service.resync() } // как при запуске приложения
         // Системная настройка, а не LocalDensity: нижний лист — отдельное окно и берёт масштаб из неё.
         if (fontScale != 1f) {
             RuntimeEnvironment.setFontScale(fontScale)
@@ -226,6 +233,63 @@ class ListScreensTest {
             await(if (it == 0) "1 висит" else "Ничего не висит")
         }
         await("Выполнено: 2")
+        rule.onNodeWithText("Отменить (2)").performClick()
+        await("2 висят")
+    }
+
+    @Test fun undoCoversDifferentActions() {
+        start(); await("2 висят")
+        val before = listOf(stored(1), stored(2))
+        openActions("Выпить витамины")
+        rule.onNodeWithText("Удалить").performClick()
+        await("Напоминание удалено")
+        rule.onNodeWithText("Выполнено").performClick()
+        await("Удалено: 1, выполнено: 1")
+        shot("snackbar_two_light")
+        rule.onNodeWithText("Отменить (2)").performClick()
+        await("2 висят")
+        assertEquals(before, listOf(stored(1), stored(2)))
+    }
+
+    @Test fun undoComesBackAfterSnoozeMessage() {
+        start(); await("2 висят"); val before = stored(1)
+        openActions("Выпить витамины")
+        rule.onNodeWithText("Удалить").performClick()
+        await("Напоминание удалено")
+        rule.onNodeWithText("Отложить").performClick()
+        await("1 час")
+        rule.onNodeWithText("1 час").performClick()
+        await("Отложено до 15:35", 2)
+        await("Напоминание удалено")
+        rule.onNodeWithText("Отменить").performClick()
+        await("Выпить витамины")
+        assertEquals(before, stored(1))
+    }
+
+    @Test fun failuresAreReportedNotCrashing() {
+        start(); await("2 висят"); val before = stored(1)
+        faulty.broken = true
+        rule.onAllNodesWithText("Выполнено").onFirst().performClick()
+        await(FAILED); await(FAILED, 0)
+        rule.onAllNodesWithText("Отложить").onFirst().performClick()
+        await("1 час")
+        rule.onNodeWithText("1 час").performClick()
+        await(FAILED); await(FAILED, 0)
+        openActions("Выпить витамины")
+        rule.onNodeWithText("Удалить").performClick()
+        await(FAILED)
+        assertEquals(before, stored(1))
+    }
+
+    @Test fun failedUndoCanBeRepeated() {
+        start(); await("2 висят")
+        rule.onAllNodesWithText("Выполнено").onFirst().performClick()
+        await("Отменить")
+        faulty.broken = true
+        rule.onNodeWithText("Отменить").performClick()
+        await(FAILED)
+        faulty.broken = false
+        await("Отменить")
         rule.onNodeWithText("Отменить").performClick()
         await("2 висят")
     }
@@ -256,6 +320,14 @@ class ListScreensTest {
         // Снекбар и карточка.
         await("Отложено до 15:35", 2)
         await("30 минут", 0)
+    }
+
+    /** Ежедневное нельзя заглушить до понедельника: завтрашнее повторение вернёт листок, и снекбар говорит об этом. */
+    @Test fun snoozeMessageShowsActualTime() {
+        start(); link = DeepLink.Snooze(1)
+        await("В понедельник")
+        rule.onNodeWithText("В понедельник").performClick()
+        await("Отложено до завтра, 09:00", 2)
     }
 
     @Test fun snoozeCustomTimeRejectsPast() {
@@ -329,7 +401,7 @@ class ListScreensTest {
         await("Другое время")
         assertNull(link)
         // Сдвигать нечего: повтора нет.
-        rule.onNodeWithText("Купить корм Барсику\nПовторение не сдвинется").assertDoesNotExist()
+        rule.onNodeWithText("Купить корм Барсику\nСледующее повторение повиснет вовремя").assertDoesNotExist()
     }
 
     @Test fun deepLinkToDeletedReminderExplains() {
@@ -365,6 +437,20 @@ class ListScreensTest {
         await("Выключены: напоминания не смогут висеть в шторке")
         rule.onNodeWithText("Включить").performClick()
         assertEquals(2, bridge.fixed.size)
+    }
+
+    @Test fun damagedStorageIsExplainedOnce() {
+        val flow = MutableStateFlow<StorageRecovery?>(StorageRecovery.RESTORED)
+        val data = sample()
+        val source = object : ReminderRepository by data {
+            override val recovery = flow
+            override suspend fun acknowledgeRecovery() { flow.value = null }
+        }
+        rule.setContent { SticklyApp(ReminderService(source, { }, clock, { Zone }), bridge) }
+        await("Данные были повреждены")
+        shot("recovery_light")
+        rule.onNodeWithText("Понятно").performClick()
+        await("Данные были повреждены", 0)
     }
 
     @Test fun backFromCalendarReturnsToList() {
@@ -423,5 +509,7 @@ class ListScreensTest {
         start(); await("2 висят")
         rule.onNodeWithText("Календарь").performClick()
         await("Декабрь 2026"); shot("calendar_in_shell_light")
+        rule.onNodeWithContentDescription("Показать месяц целиком").performClick()
+        shot("calendar_month_in_shell_light")
     }
 }

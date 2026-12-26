@@ -29,10 +29,19 @@ data class Reminder(
     val next: LocalDateTime? = null,
     /** Явно отложено до этого момента. */
     val snoozedUntil: Instant? = null,
+    /**
+     * Самое позднее повторение, которое уже закрепилось и ещё не закрыто. Не null — висит безусловно, что бы ни стало
+     * с часами или поясом; снять может только «Выполнено», «Отложить» или перенос.
+     * Пишет только ReminderService (см. ReminderEngine.hold).
+     */
+    val heldThrough: LocalDateTime? = null,
     val createdAt: Instant,
 )
 
-/** Запись истории: повторение [occurrence] закрыто пользователем. */
+/**
+ * Запись истории: повторение [occurrence] закрыто пользователем.
+ * Одно «Выполнено» закрывает всё накопившееся: по записи на повторение с общим [groupId], «Отменить» возвращает группу.
+ */
 data class Completion(
     val id: Long = 0,
     val reminderId: Long,
@@ -42,6 +51,9 @@ data class Completion(
     val skipped: Boolean = false,
     /** До какого момента повторение было отложено, когда его закрыли, — чтобы «Отменить» вернуло и это. */
     val snoozedUntil: Instant? = null,
+    /** [Reminder.heldThrough] до закрытия — тоже для «Отменить». */
+    val heldThrough: LocalDateTime? = null,
+    val groupId: Long = 0,
 )
 
 /** Снимок удалённого напоминания вместе с историей — для «Отменить». */

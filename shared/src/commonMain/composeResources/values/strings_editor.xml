@@ -24,6 +24,11 @@
     <string name="editor_time_now">Повиснет сразу после сохранения</string>
     <string name="editor_lead">Повесить заранее</string>
     <string name="editor_lead_none">В момент события</string>
+    <string name="editor_lead_custom">Другое</string>
+    <string name="editor_lead_amount">За сколько</string>
+    <string name="editor_unit_minutes">Минуты</string>
+    <string name="editor_unit_hours">Часы</string>
+    <string name="editor_unit_days">Дни</string>
     <plurals name="editor_minutes">
         <item quantity="one">%1$d минута</item><item quantity="few">%1$d минуты</item><item quantity="many">%1$d минут</item><item quantity="other">%1$d минуты</item>
     </plurals>

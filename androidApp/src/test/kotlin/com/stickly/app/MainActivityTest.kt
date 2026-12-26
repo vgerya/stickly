@@ -15,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -29,14 +30,17 @@ import org.robolectric.shadows.ShadowBuild
 class MainActivityTest {
     private val app get() = RuntimeEnvironment.getApplication() as TestApp
 
+    @Before fun resources() = initComposeResources()
+
+    /** Только create: на видимом экране интерфейс сразу обработает ссылку, и проверять будет нечего. */
     private fun launch(link: DeepLink?, state: Bundle? = null) =
-        Robolectric.buildActivity(MainActivity::class.java, Intents.activityIntent(app, link)).setup(state ?: Bundle.EMPTY)
+        Robolectric.buildActivity(MainActivity::class.java, Intents.activityIntent(app, link)).create(state ?: Bundle.EMPTY)
 
     private fun controller(link: DeepLink?) =
         Robolectric.buildActivity(MainActivity::class.java, Intents.activityIntent(app, link))
 
     @Test fun `ссылка из intent и из onNewIntent`() {
-        val c = controller(DeepLink.Snooze(7)).setup()
+        val c = controller(DeepLink.Snooze(7)).create()
         assertEquals(DeepLink.Snooze(7), c.get().deepLink)
         c.get().consumeDeepLink()
         c.newIntent(Intents.activityIntent(app, DeepLink.Open(8)))
@@ -44,7 +48,7 @@ class MainActivityTest {
     }
 
     @Test fun `обработанная ссылка не срабатывает после пересоздания, необработанная сохраняется`() {
-        val c = controller(DeepLink.New).setup()
+        val c = controller(DeepLink.New).create()
         val pending = Bundle().also { c.saveInstanceState(it) }
         assertEquals(DeepLink.New, launch(DeepLink.New, pending).get().deepLink)
         c.get().consumeDeepLink()
@@ -53,18 +57,19 @@ class MainActivityTest {
     }
 
     @Test fun `открытие приложения возвращает напоминания в шторку`() {
-        app.repository.put(reminder(1))
+        kotlinx.coroutines.runBlocking { app.repository.save(reminder(1)) }
         controller(null).setup()
         assertEquals(1, app.getSystemService(NotificationManager::class.java).activeNotifications.size)
     }
 
-    @Test fun `разрешение спрашиваем один раз`() {
-        val first = controller(null).setup()
+    @Test fun `системный запрос не закрывает собой объяснение, его вызывает кнопка`() {
+        val activity = controller(null).setup().get()
+        assertNull(shadowOf(activity).lastRequestedPermission)
+        assertTrue(activity.requestNotifications())
         assertEquals(
             listOf(Manifest.permission.POST_NOTIFICATIONS),
-            shadowOf(first.get()).lastRequestedPermission?.requestedPermissions?.toList(),
+            shadowOf(activity).lastRequestedPermission?.requestedPermissions?.toList(),
         )
-        assertNull(shadowOf(controller(null).setup().get()).lastRequestedPermission)
     }
 
     @Test fun `проблемы надёжности находятся и ведут в настройки`() {

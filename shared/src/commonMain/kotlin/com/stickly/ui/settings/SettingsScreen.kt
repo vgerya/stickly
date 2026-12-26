@@ -1,5 +1,6 @@
 package com.stickly.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,8 @@ import com.stickly.res.app_name
 import com.stickly.res.settings_about
 import com.stickly.res.settings_fix
 import com.stickly.res.settings_how
+import com.stickly.res.settings_how_limits
+import com.stickly.res.settings_how_samsung
 import com.stickly.res.settings_how_text
 import com.stickly.res.settings_reliability
 import com.stickly.res.settings_title
@@ -53,10 +56,11 @@ fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (Rel
             }
             SectionHeader(stringResource(Res.string.settings_how))
             Island {
-                Text(
-                    stringResource(Res.string.settings_how_text), Modifier.padding(SticklySpacing.island),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
-                )
+                Column(Modifier.padding(SticklySpacing.island), verticalArrangement = Arrangement.spacedBy(SticklySpacing.m)) {
+                    listOf(Res.string.settings_how_text, Res.string.settings_how_limits, Res.string.settings_how_samsung).forEach {
+                        Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
             }
             SectionHeader(stringResource(Res.string.settings_about))
             Island {

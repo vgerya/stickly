@@ -7,21 +7,27 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -30,23 +36,38 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stickly.res.Res
+import com.stickly.res.time_range_hint
 import com.stickly.res.wheel_hours
 import com.stickly.res.wheel_minutes
+import com.stickly.res.wheel_type
 import com.stickly.ui.theme.SticklyShapes
 import com.stickly.ui.theme.SticklyTheme
 import kotlin.math.abs
@@ -59,6 +80,8 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * Время 24ч двумя колёсами. [onTimeChange] вызывается на каждом делении, поэтому «Сохранить»
  * во время прокрутки берёт то, что видно в центре. Секунды отбрасываются.
+ *
+ * Тап по числу в центре — ввод цифрами; чипы под колесом — минуты в одно касание.
  */
 @Composable
 fun TimeWheelPicker(time: LocalTime, onTimeChange: (LocalTime) -> Unit, modifier: Modifier = Modifier) {
@@ -66,25 +89,131 @@ fun TimeWheelPicker(time: LocalTime, onTimeChange: (LocalTime) -> Unit, modifier
     val style = MaterialTheme.typography.displayLarge
     val itemHeight = with(LocalDensity.current) { maxOf(56.dp, style.lineHeight.toDp()) }
     val wheelWidth = with(LocalDensity.current) { maxOf(96.dp, 72.sp.toDp()) }
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.widthIn(max = 320.dp).fillMaxWidth().height(itemHeight).clip(SticklyShapes.fab).background(SticklyTheme.colors.inset))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            WheelPicker(
-                count = 24, selected = time.hour, onSelect = { onTimeChange(LocalTime(it, current.minute)) },
-                label = { it.toString().padStart(2, '0') }, contentDescription = stringResource(Res.string.wheel_hours),
-                modifier = Modifier.width(wheelWidth), itemHeight = itemHeight, textStyle = style,
-            )
-            Text(":", Modifier.clearAndSetSemantics {}, style = style, color = MaterialTheme.colorScheme.onSurface)
-            WheelPicker(
-                count = 60, selected = time.minute, onSelect = { onTimeChange(LocalTime(current.hour, it)) },
-                label = { it.toString().padStart(2, '0') }, contentDescription = stringResource(Res.string.wheel_minutes),
-                modifier = Modifier.width(wheelWidth), itemHeight = itemHeight, textStyle = style,
-            )
+    var typing by remember { mutableStateOf<TimePart?>(null) }
+    val setHour = { hour: Int -> onTimeChange(LocalTime(hour, current.minute)) }
+    val setMinute = { minute: Int -> onTimeChange(LocalTime(current.hour, minute)) }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.widthIn(max = 320.dp).fillMaxWidth().height(itemHeight).clip(SticklyShapes.fab).background(SticklyTheme.colors.inset))
+            val start = typing
+            if (start != null) TimeFields(time, start, setHour, setMinute, { typing = null }, Modifier.height(itemHeight * 3), wheelWidth, style)
+            else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                WheelPicker(
+                    count = 24, selected = time.hour, onSelect = setHour,
+                    label = ::twoDigits, contentDescription = stringResource(Res.string.wheel_hours),
+                    modifier = Modifier.width(wheelWidth), itemHeight = itemHeight, textStyle = style, onType = { typing = TimePart.HOUR },
+                )
+                Text(":", Modifier.clearAndSetSemantics {}, style = style, color = MaterialTheme.colorScheme.onSurface)
+                WheelPicker(
+                    count = 60, selected = time.minute, onSelect = setMinute,
+                    label = ::twoDigits, contentDescription = stringResource(Res.string.wheel_minutes),
+                    modifier = Modifier.width(wheelWidth), itemHeight = itemHeight, textStyle = style, onType = { typing = TimePart.MINUTE },
+                )
+            }
         }
+        val minutes = listOf(0, 15, 30, 45)
+        ChipGroup(minutes.map { ":" + twoDigits(it) }, minutes.indexOf(time.minute), { typing = null; setMinute(minutes[it]) })
     }
 }
 
-/** Бесконечное колесо значений 0 until [count]. Для TalkBack — регулируемый ползунок. */
+private enum class TimePart { HOUR, MINUTE }
+
+private fun twoDigits(value: Int) = value.toString().padStart(2, '0')
+
+/** Ввод времени цифрами. Невозможное число набрать нельзя, поэтому видимое всегда совпадает с сохраняемым. */
+@Composable
+private fun TimeFields(
+    time: LocalTime, start: TimePart, onHour: (Int) -> Unit, onMinute: (Int) -> Unit, onDone: () -> Unit,
+    modifier: Modifier, fieldWidth: Dp, style: TextStyle,
+) {
+    val hourFocus = remember { FocusRequester() }
+    val minuteFocus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf<TimePart?>(null) }
+    var wasFocused by remember { mutableStateOf(false) }
+    var rejected by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { (if (start == TimePart.HOUR) hourFocus else minuteFocus).requestFocus() }
+    LaunchedEffect(focused) {
+        if (focused != null) wasFocused = true
+        else if (wasFocused) onDone()
+    }
+    fun focusChanged(part: TimePart, has: Boolean) {
+        if (has) focused = part else if (focused == part) focused = null
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            DigitsField(
+                time.hour, 0..23, stringResource(Res.string.wheel_hours), onHour, { rejected = it }, { minuteFocus.requestFocus() }, ImeAction.Next,
+                Modifier.width(fieldWidth).focusRequester(hourFocus).onFocusChanged { focusChanged(TimePart.HOUR, it.isFocused) }, style,
+            )
+            Text(":", Modifier.clearAndSetSemantics {}, style = style, color = MaterialTheme.colorScheme.onSurface)
+            DigitsField(
+                time.minute, 0..59, stringResource(Res.string.wheel_minutes), onMinute, { rejected = it }, onDone, ImeAction.Done,
+                Modifier.width(fieldWidth).focusRequester(minuteFocus).onFocusChanged { focusChanged(TimePart.MINUTE, it.isFocused) }, style,
+            )
+        }
+        Text(
+            stringResource(Res.string.time_range_hint),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).semantics { if (rejected) liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+            color = if (rejected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** До двух цифр в пределах [range]. Число готово — [onComplete]: «7» в часах уже не может продолжиться. */
+@Composable
+private fun DigitsField(
+    value: Int, range: IntRange, description: String, onValue: (Int) -> Unit, onRejected: (Boolean) -> Unit, onComplete: () -> Unit,
+    imeAction: ImeAction, modifier: Modifier, style: TextStyle,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val latest by rememberUpdatedState(value)
+    // null — поле не в фокусе и просто показывает значение.
+    var draft by remember { mutableStateOf<TextFieldValue?>(null) }
+    // Первая цифра после входа в поле заменяет старое число, где бы ни стоял курсор.
+    var fresh by remember { mutableStateOf(true) }
+    // Фокус переводим после кадра: внутри onValueChange поле успело бы вернуть старый текст.
+    var complete by remember { mutableStateOf(false) }
+    LaunchedEffect(complete) { if (complete) { complete = false; onComplete() } }
+    BasicTextField(
+        draft ?: TextFieldValue(twoDigits(value)),
+        change@{ raw ->
+            val before = draft ?: return@change
+            if (raw.text == before.text) { draft = raw; return@change }
+            val added = raw.text.length - before.text.length
+            val next = if (fresh && added > 0) {
+                val end = raw.selection.end
+                val typed = raw.text.substring((end - added).coerceAtLeast(0), end)
+                TextFieldValue(typed, TextRange(typed.length))
+            } else raw
+            val number = next.text.toIntOrNull()
+            when {
+                next.text.isEmpty() -> { draft = next; fresh = false; onRejected(false) }
+                next.text.length > 2 || next.text.any { it !in '0'..'9' } || number == null || number !in range -> onRejected(true)
+                else -> {
+                    draft = next
+                    fresh = false
+                    onRejected(false)
+                    onValue(number)
+                    if (next.text.length == 2 || number * 10 > range.last) complete = true
+                }
+            }
+        },
+        modifier.onFocusChanged {
+            if (it.isFocused != (draft != null)) {
+                fresh = true
+                draft = if (it.isFocused) twoDigits(latest).let { text -> TextFieldValue(text, TextRange(0, text.length)) } else null
+            }
+        }.semantics { contentDescription = description },
+        textStyle = style.copy(color = scheme.primary, textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(scheme.primary),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+        keyboardActions = KeyboardActions { onComplete() },
+    )
+}
+
+/** Бесконечное колесо значений 0 until [count]. Для TalkBack — регулируемый ползунок. [onType] — тап по выбранному числу. */
 @Composable
 fun WheelPicker(
     count: Int,
@@ -95,7 +224,9 @@ fun WheelPicker(
     modifier: Modifier = Modifier,
     itemHeight: Dp = 56.dp,
     textStyle: TextStyle = MaterialTheme.typography.displayLarge,
+    onType: (() -> Unit)? = null,
 ) {
+    val typeLabel = stringResource(Res.string.wheel_type)
     val total = count * LOOPS
     val base = count * (LOOPS / 2)
     val state = rememberLazyListState(base + selected)
@@ -129,6 +260,7 @@ fun WheelPicker(
             this.contentDescription = contentDescription
             stateDescription = label(selected)
             progressBarRangeInfo = ProgressBarRangeInfo(selected.toFloat(), 0f..(count - 1).toFloat(), (count - 2).coerceAtLeast(0))
+            if (onType != null) onClick(typeLabel) { onType(); true }
             setProgress { target ->
                 val next = target.roundToInt().coerceIn(0, count - 1)
                 if (next == selectedNow) false else { onSelectNow(next); true }
@@ -149,7 +281,9 @@ fun WheelPicker(
                         scaleX = 1f - 0.30f * d
                         scaleY = scaleX
                     }
-                    .clickable(remember { MutableInteractionSource() }, indication = null) { scope.launch { state.animateScrollToItem(index) } },
+                    .clickable(remember { MutableInteractionSource() }, indication = null) {
+                        if (onType != null && index == state.centerIndex(itemPx)) onType() else scope.launch { state.animateScrollToItem(index) }
+                    },
                 contentAlignment = Alignment.Center,
             ) { Text(label(index % count), style = textStyle, color = scheme.onSurface, maxLines = 1, softWrap = false) }
         }

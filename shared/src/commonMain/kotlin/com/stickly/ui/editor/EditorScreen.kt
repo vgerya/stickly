@@ -1,9 +1,11 @@
 package com.stickly.ui.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -25,7 +28,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -34,8 +36,11 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.engine.ReminderService
 import com.stickly.core.model.Completion
@@ -64,16 +69,14 @@ import com.stickly.res.editor_title_new
 import com.stickly.res.fmt_months_genitive
 import com.stickly.ui.calendar.rememberNow
 import com.stickly.ui.components.AdaptiveButtonRow
-import com.stickly.ui.components.ChipGroup
 import com.stickly.ui.components.HeaderAction
 import com.stickly.ui.components.LargeTitleScaffold
 import com.stickly.ui.components.SticklyButton
 import com.stickly.ui.components.SticklyButtonStyle
+import com.stickly.ui.components.SticklyChip
 import com.stickly.ui.format.timeText
 import com.stickly.ui.theme.SticklySpacing
 import com.stickly.ui.theme.SticklyTheme
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.number
@@ -105,7 +108,6 @@ fun EditorScreen(
 ) {
     val now by rememberNow(service)
     val zone = service.timeZone()
-    val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val isNew = reminderId == null
 
@@ -130,32 +132,29 @@ fun EditorScreen(
 
     var expanded by rememberSaveable(reminderId) { mutableStateOf<EditorSection?>(null) }
     var leaving by rememberSaveable(reminderId) { mutableStateOf(false) }
-    // Одно действие за раз: второй тап по «Сохранить» не создаст второе напоминание.
-    var busy by remember { mutableStateOf(false) }
+    val vm = viewModel(key = "editor-$reminderId") { EditorViewModel(service) }
+    val busy by vm.busy.collectAsState()
+    val outcome by vm.outcome.collectAsState()
+    val savedId by vm.savedId.collectAsState()
+    // Дублируется в черновик: переживает и гибель процесса между сохранением и закрытием экрана.
+    var createdId by rememberSaveable(reminderId) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(savedId) { if (savedId != null) createdId = savedId }
 
-    fun act(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                onMessage(getString(Res.string.editor_failed))
-                busy = false
-            }
+    LaunchedEffect(outcome) {
+        val result = outcome ?: return@LaunchedEffect
+        when (result) {
+            is EditorOutcome.Saved -> onMessage(savedMessage(service, result.reminder))
+            is EditorOutcome.Completed -> result.completion?.let(onCompleted)
+            is EditorOutcome.Restored -> onMessage(savedMessage(service, result.reminder))
+            is EditorOutcome.Deleted -> result.deleted?.let(onDeleted)
+            EditorOutcome.Failed -> onMessage(getString(Res.string.editor_failed))
         }
+        vm.handled(result)
+        if (result != EditorOutcome.Failed && result !is EditorOutcome.Restored) onClose()
     }
 
     fun save() {
-        val form = draft?.takeIf { it.canSave } ?: return
-        act {
-            val original = reminderId?.let { service.get(it) }
-            val id = service.save(form.toReminder(original, service.now()))
-            onMessage(savedMessage(service, service.get(id)))
-            onClose()
-        }
+        draft?.takeIf { it.canSave }?.let { vm.save(reminderId ?: createdId, it) }
     }
 
     val dirty = draft?.let { d -> baseline?.let(d::differsFrom) } ?: false
@@ -173,10 +172,7 @@ fun EditorScreen(
         onBack = ::requestClose,
         actions = {
             if (reminderId != null) HeaderAction(Icons.Rounded.Delete, stringResource(Res.string.editor_delete), {
-                act {
-                    service.delete(reminderId)?.let(onDeleted)
-                    onClose()
-                }
+                vm.delete(reminderId)
             })
         },
         bottomBar = {
@@ -186,10 +182,7 @@ fun EditorScreen(
                 onSave = ::save,
                 // С несохранёнными правками сначала нужно решить их судьбу.
                 onDone = if (stored == null || !pinned || dirty) null else ({
-                    act {
-                        service.complete(stored.id, occurrence = stored.next)?.let(onCompleted)
-                        onClose()
-                    }
+                    vm.complete(stored.id, stored.next)
                 }),
                 onSnooze = if (stored == null || !pinned || dirty) null else ({ onSnooze(stored.id) }),
             )
@@ -217,7 +210,7 @@ fun EditorScreen(
                 RepeatIsland(form, now.toLocalDateTime(zone).date, expanded, toggle, update)
                 NotesIsland(form, update)
                 val records = history?.filter { it.reminderId == reminderId }.orEmpty()
-                if (records.isNotEmpty()) HistoryIsland(records, form.allDay, now.toLocalDateTime(zone).date, expanded, toggle)
+                if (records.isNotEmpty()) HistoryIsland(records, form.allDay, now.toLocalDateTime(zone).date, expanded, toggle, vm::restore)
             }
         }
     }
@@ -230,17 +223,29 @@ fun EditorScreen(
     )
 }
 
+/** Растягивает содержимое на [side] за боковые отступы родителя. */
+private fun Modifier.bleed(side: Dp) = layout { measurable, constraints ->
+    val extra = side.roundToPx()
+    val width = constraints.maxWidth + extra * 2
+    val item = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, item.height) { item.place(-extra, 0) }
+}
+
 @Composable
 private fun QuickTimes(form: EditorState, now: LocalDateTime, onPick: (QuickTime) -> Unit) {
     val options = EditorState.quickOptions(now)
-    ChipGroup(options.map { quickText(it) }, options.indexOf(form.quick), { onPick(options[it]) })
+    // Одна прокручиваемая строка до самых краёв экрана: дата, время и повтор остаются на виду.
+    Row(
+        Modifier.bleed(SticklySpacing.screen).selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = SticklySpacing.screen),
+        horizontalArrangement = Arrangement.spacedBy(SticklySpacing.s),
+    ) { options.forEach { SticklyChip(quickText(it), it == form.quick, { onPick(it) }) } }
 }
 
 @Composable
 private fun BottomBar(canSave: Boolean, onCancel: () -> Unit, onSave: () -> Unit, onDone: (() -> Unit)?, onSnooze: (() -> Unit)?) {
     Box(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().imePadding()
-            .padding(SticklySpacing.m),
+            .padding(horizontal = SticklySpacing.m, vertical = SticklySpacing.s),
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.widthIn(max = 600.dp), verticalArrangement = Arrangement.spacedBy(SticklySpacing.s)) {
