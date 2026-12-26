@@ -58,4 +58,9 @@ android {
 
 compose.resources { packageOfResClass = "com.stickly.res"; publicResClass = true }
 
-sqldelight { databases { create("SticklyDb") { packageName.set("com.stickly.db") } } }
+sqldelight { databases { create("SticklyDb") {
+    packageName.set("com.stickly.db")
+    // databases/N.db — схема выпущенной версии N: сборка сверяет, что миграции приводят её к текущей.
+    schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
+    verifyMigrations.set(true)
+} } }

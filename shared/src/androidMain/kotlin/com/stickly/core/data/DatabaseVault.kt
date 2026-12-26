@@ -4,9 +4,11 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.stickly.db.SticklyDb
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -46,6 +48,32 @@ internal class DatabaseVault(context: Context) : StorageGuard {
     @Synchronized
     fun prepare() {
         if (main.length() == 0L && copy.exists()) recover()
+        keepBeforeUpgrade()
+    }
+
+    /**
+     * Перед обновлением схемы освежить копию, пока база ещё прежней версии: если миграция сорвётся или файл окажется
+     * повреждён, вернёмся к состоянию прямо перед ней. Копия старой версии обновится так же, как основной файл.
+     */
+    private fun keepBeforeUpgrade() {
+        val version = schemaVersion(main) ?: return
+        // Незавершённую запись предыдущего запуска SQLite откатит сам при открытии; до этого файл копировать нельзя.
+        val busy = SIDECARS.any { File(main.path + it).length() > 0 }
+        if (version >= SticklyDb.Schema.version || busy || !copyIsStale && isHealthy(copy)) return
+        try {
+            write(main, temp)
+            if (isHealthy(temp)) temp.renameTo(copy) else temp.delete()
+        } catch (e: IOException) {
+            Log.e(TAG, "Не удалось снять копию перед обновлением базы", e)
+        }
+    }
+
+    /** user_version прямо из заголовка файла, без открытия базы. */
+    private fun schemaVersion(file: File): Long? = try {
+        if (file.length() < HEADER_SIZE) null
+        else RandomAccessFile(file, "r").use { it.seek(VERSION_OFFSET); it.readInt().toLong() }
+    } catch (e: IOException) {
+        null
     }
 
     /** Подменить повреждённую базу. Соединение с ней к этому моменту закрыто. */
@@ -108,6 +136,7 @@ internal class DatabaseVault(context: Context) : StorageGuard {
         out.fd.sync()
     }
 
+    /** Годится и копия прежней версии схемы: проверяем только то, что есть во всех. */
     private fun isHealthy(file: File): Boolean = file.length() > 0 && try {
         // Свой обработчик: стандартный удалил бы проверяемый файл.
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY) { }.use { db ->
@@ -123,6 +152,8 @@ internal class DatabaseVault(context: Context) : StorageGuard {
         const val TAG = "Stickly"
         const val KEY_SALVAGE = "salvage"
         const val KEY_NOTICE = "notice"
+        const val HEADER_SIZE = 100L
+        const val VERSION_OFFSET = 60L
         val SIDECARS = listOf("-journal", "-wal", "-shm")
     }
 }
