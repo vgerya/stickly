@@ -199,7 +199,8 @@ internal fun WhenIsland(
 ) {
     val today = now.toLocalDateTime(zone).date
     // Правило может начаться не в день «Дата», а у начатого повтора показываем, где он сейчас.
-    val preview = if (isNew || stored != null) form.preview(stored, now, zone) else null
+    // Подсказка не стоит падения редактора.
+    val preview = if (isNew || stored != null) runCatching { form.preview(stored, now, zone) }.getOrNull() else null
     val next = preview?.next
     // Как в списке и шторке: у висящего — последнее наступившее повторение.
     val pinned = preview?.let { ReminderEngine.pinned(it, now, zone) }?.occurrence

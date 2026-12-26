@@ -126,7 +126,9 @@ class ReminderService(
     private suspend fun reconcile() {
         val now = clock.now()
         val zone = zone()
-        val stored = repository.getAll()
+        var stored = repository.getAll()
+        // Порчу могло заметить только это чтение: сначала возвращаем висящее в базу и лишь потом трогаем шторку.
+        if (salvageIfNeeded()) stored = repository.getAll()
         // Ошибка расчёта одного напоминания не должна оставить без шторки остальные.
         val held = stored.map { runCatching { ReminderEngine.hold(it, now, zone) }.getOrDefault(it) }
         val marks = held.zip(stored).filter { (new, old) -> new != old }.associate { (new, _) -> new.id to new.heldThrough!! }

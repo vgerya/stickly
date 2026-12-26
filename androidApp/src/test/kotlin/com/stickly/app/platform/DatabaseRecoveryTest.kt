@@ -155,4 +155,30 @@ class DatabaseRecoveryTest {
         assertNull(service.recovery.value)
         assertFalse(corrupt.exists())
     }
+
+    /** Проверка при открытии видит только начало файла; порчу дальней страницы первым замечает чтение всего списка. */
+    @Test fun `испорчена одна дальняя страница, копии нет — висящее не снимается`() = runBlocking {
+        val first = start()
+        val id = first.save(daily)
+        repeat(100) { first.save(future.copy(title = "Дело $it", notes = "подробности ".repeat(30))) }
+        awaitCopy()
+        spoilPageWith("Дело 90")
+        copy.delete()
+
+        val second = start()
+        second.resync()
+        assertEquals(StorageRecovery.LOST, second.recovery.value)
+        assertEquals(setOf("reminder:$id"), tags())
+        assertTrue("Таблетки" in second.titles())
+    }
+
+    private fun spoilPageWith(text: String) {
+        val bytes = main.readBytes()
+        val size = ((bytes[16].toInt() and 0xff) shl 8) or (bytes[17].toInt() and 0xff)
+        val page = (0 until bytes.size / size).last { p ->
+            bytes[p * size].toInt() == 0x0D && String(bytes, p * size, size, Charsets.UTF_8).contains(text)
+        }
+        for (i in 0 until size) bytes[page * size + i] = (i * 31 + 7).toByte()
+        main.writeBytes(bytes)
+    }
 }

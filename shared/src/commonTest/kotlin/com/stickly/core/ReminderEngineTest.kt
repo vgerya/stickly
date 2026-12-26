@@ -395,4 +395,29 @@ class ReminderEngineTest {
         val r = create(reminder("2026-01-01", rule = Rule(Frequency.WEEKLY, weekDays = setOf(DayOfWeek.MONDAY))), "2026-01-01T08:00")
         assertEquals(4, calendar(r, emptyList(), "2060-02-01", "2060-02-29", "2026-01-01T08:00").size)
     }
+
+    // --- повторная приёмка
+
+    /** «Заранее» больше суток: повесили раньше самого события и только потом включили повтор. */
+    @Test fun repeatEnabledWhilePinnedDaysAhead() {
+        val single = create(reminder("2026-01-11", lead = 2 * 24 * 60), "2026-01-10T10:00")
+        assertTrue(single.pinned("2026-01-10T10:00"))
+        val repeating = edit(single, "2026-01-10T10:00") { copy(recurrence = daily) }
+        assertTrue(repeating.pinned("2026-01-10T10:00"))
+        assertEquals(1, repeating.due("2026-01-10T10:00"))
+    }
+
+    @Test fun repeatEnabledAfterSnoozeIsNotMuted() {
+        val single = create(reminder("2026-01-07"), "2026-01-07T10:00").snoozed("2026-01-12T09:00", "2026-01-07T10:00")
+        val repeating = edit(single, "2026-01-07T11:00") { copy(recurrence = daily) }
+        assertFalse(repeating.pinned("2026-01-07T12:00"))
+        assertTrue(repeating.pinned("2026-01-08T09:00"))
+    }
+
+    @Test fun longerLeadShortensSnooze() {
+        val r = create(reminder("2026-01-07", rule = daily), "2026-01-07T10:00").snoozed("2026-01-08T09:00", "2026-01-07T10:00")
+        val edited = edit(r, "2026-01-07T11:00") { copy(leadMinutes = 60) }
+        assertTrue(edited.pinned("2026-01-08T08:00"))
+        assertFalse(edited.pinned("2026-01-08T07:59"))
+    }
 }

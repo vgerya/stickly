@@ -66,7 +66,7 @@ object ReminderEngine {
      *   его в будущее; число накопившихся при этом не растёт;
      * - расписание изменилось до срока — ближайшее повторение после now; повторений не осталось — архив;
      * - повтор убрали, не меняя дату, — напоминание остаётся на текущем повторении (startDate переезжает на него);
-     * - snooze переживает правку, если next остался прежним.
+     * - snooze переживает правку, если next остался прежним, но не глушит следующее повторение нового расписания.
      */
     fun schedule(reminder: Reminder, previous: Reminder?, now: Instant, zone: TimeZone): Reminder {
         val time = LocalTime(reminder.time.hour, reminder.time.minute, reminder.time.second)
@@ -82,12 +82,12 @@ object ReminderEngine {
         if (clean.hasSameScheduleAs(previous)) {
             return clean.copy(
                 next = previous.next, snoozedUntil = previous.snoozedUntil, heldThrough = previous.heldThrough,
-            )
+            ).limitSnooze(now, zone)
         }
         val moved = if (clean.recurrence == null) rescheduleSingle(clean, previous, now, zone)
         else clean.copy(next = rescheduleRepeating(clean, previous, now, zone)?.atTime(time))
         return if (moved.next == null || moved.next != previous.next) moved
-        else moved.copy(snoozedUntil = previous.snoozedUntil, heldThrough = previous.heldThrough)
+        else moved.copy(snoozedUntil = previous.snoozedUntil, heldThrough = previous.heldThrough).limitSnooze(now, zone)
     }
 
     private fun Reminder.hasSameScheduleAs(other: Reminder) =
@@ -126,8 +126,10 @@ object ReminderEngine {
         val moved = r.copy(next = first.atTime(r.time))
         if (dueCount(moved, now, zone) <= maxOf(due, 1)) return first
         // Новое правило задним числом добавило бы «пропущенные» — оставляем только последнее наступившее.
-        return OccurrenceCalculator.between(r.startDate, r.recurrence, first, today)
-            .last { r.triggerOf(it.atTime(r.time), zone) <= now }
+        // «Заранее» закрепляет и завтрашние, поэтому граница — не сегодня, а now + leadMinutes.
+        val byClock = (now + r.leadMinutes.minutes).toLocalDateTime(zone).date
+        return OccurrenceCalculator.between(r.startDate, r.recurrence, first, byClock)
+            .lastOrNull { r.triggerOf(it.atTime(r.time), zone) <= now } ?: first
     }
 
     private fun Recurrence?.withoutEnd(): Recurrence? =
@@ -237,10 +239,16 @@ object ReminderEngine {
      * snoozedUntil результата — фактический срок, не позже закрепления следующего повторения. Выполненное не меняется.
      */
     fun snooze(reminder: Reminder, until: Instant, now: Instant, zone: TimeZone): Reminder {
-        val next = reminder.next ?: return reminder
-        val latest = due(reminder, now, zone).lastOrNull() ?: next
-        val limit = triggerAfter(reminder, latest.date, zone) ?: until
-        return reminder.copy(snoozedUntil = minOf(until, limit), heldThrough = null)
+        if (reminder.next == null) return reminder
+        return reminder.copy(snoozedUntil = until, heldThrough = null).limitSnooze(now, zone)
+    }
+
+    /** Отсрочка не позже закрепления следующего ещё не наступившего повторения. */
+    private fun Reminder.limitSnooze(now: Instant, zone: TimeZone): Reminder {
+        val until = snoozedUntil ?: return this
+        val latest = due(this, now, zone).lastOrNull() ?: next ?: return this
+        val limit = triggerAfter(this, latest.date, zone) ?: return this
+        return if (limit < until) copy(snoozedUntil = limit) else this
     }
 
     /**
