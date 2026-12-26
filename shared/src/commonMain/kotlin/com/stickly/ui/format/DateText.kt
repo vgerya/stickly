@@ -1,6 +1,7 @@
 package com.stickly.ui.format
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import com.stickly.res.Res
 import com.stickly.res.fmt_date_all_day
 import com.stickly.res.fmt_date_time
@@ -62,13 +63,32 @@ fun dayTitle(date: LocalDate): String = stringResource(
     item(Res.array.weekdays_full, date.dayOfWeek.isoDayNumber - 1),
 )
 
+/** То же, что [dayTitle], но для вызова вне композиции: описание каждого дня сетки месяца. */
+@Composable
+fun rememberDayTitles(): (LocalDate) -> String {
+    val months = stringArrayResource(Res.array.fmt_months_genitive)
+    val days = stringArrayResource(Res.array.weekdays_full)
+    val template = stringResource(Res.string.fmt_day_title)
+    return remember(months, days, template) {
+        { date: LocalDate ->
+            template.replace("%1\$s", date.day.toString())
+                .replace("%2\$s", months.getOrElse(date.month.number - 1) { "" })
+                .replace("%3\$s", days.getOrElse(date.dayOfWeek.isoDayNumber - 1) { "" })
+        }
+    }
+}
+
+/** «пн». */
+@Composable
+fun weekdayShort(date: LocalDate): String = item(Res.array.fmt_weekdays_short, date.dayOfWeek.isoDayNumber - 1)
+
 /** «вт, 29 дек», в другом году — «29 дек 2027». */
 @Composable
 fun shortDate(date: LocalDate, today: LocalDate): String {
     val day = date.day.toString()
     val month = item(Res.array.fmt_months_short, date.month.number - 1)
     return if (date.year == today.year) {
-        stringResource(Res.string.fmt_weekday_day_month, item(Res.array.fmt_weekdays_short, date.dayOfWeek.isoDayNumber - 1), day, month)
+        stringResource(Res.string.fmt_weekday_day_month, weekdayShort(date), day, month)
     } else {
         stringResource(Res.string.fmt_day_month_year, day, month, date.year.toString())
     }

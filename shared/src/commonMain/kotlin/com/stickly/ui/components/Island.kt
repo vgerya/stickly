@@ -99,6 +99,7 @@ internal fun CountBadge(count: Int, description: String?) {
  * - [checked] + [onCheckedChange] — переключатель, нажимается вся строка.
  * - [onClick] без [checked] — открыть/раскрыть; [value] рисуется цветом акцента справа (или строкой ниже, если не помещается).
  * - [expandedContent] раскрывается под строкой при [expanded] = true.
+ * - [stateText] — состояние для TalkBack, если строка раскрывает что-то вне себя.
  */
 @Composable
 fun SettingRow(
@@ -113,17 +114,19 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
     expanded: Boolean = false,
     expandedContent: (@Composable ColumnScope.() -> Unit)? = null,
+    stateText: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val expandedText = stringResource(if (expanded) Res.string.state_expanded else Res.string.state_collapsed)
+    val spokenState = stateText
+        ?: if (expandedContent != null) stringResource(if (expanded) Res.string.state_expanded else Res.string.state_collapsed) else null
     val alpha = if (enabled) 1f else 0.38f
     val action = when {
         checked != null && onCheckedChange != null ->
             Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
         onClick != null -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         else -> Modifier
-    }.then(if (expandedContent != null) Modifier.semantics { stateDescription = expandedText } else Modifier)
+    }.then(if (spokenState != null) Modifier.semantics { stateDescription = spokenState } else Modifier)
 
     Column(modifier.fillMaxWidth()) {
         Row(
