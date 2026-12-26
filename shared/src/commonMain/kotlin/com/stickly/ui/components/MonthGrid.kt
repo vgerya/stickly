@@ -63,7 +63,9 @@ import org.jetbrains.compose.resources.stringResource
 data class DayMark(val color: ReminderColor, val title: String = "", val done: Boolean = false)
 
 enum class MonthGridStyle {
-    /** Тонкие полоски: сетка над списком дня, выбор даты. Ячейка от 56dp. */
+    /** Только числа: выбор даты в редакторе. Ячейка от 48dp. */
+    PICKER,
+    /** Тонкие полоски: сетка над списком дня. Ячейка от 60dp. */
     BARS,
     /** Полоски с названиями: сетка на весь экран. Ячейка от 92dp. */
     TITLES,
@@ -130,7 +132,8 @@ private fun DayCell(
     val number = with(density) { maxOf(30.dp, type.labelLarge.lineHeight.toDp() + 6.dp) }
     val strip = with(density) { type.labelSmall.lineHeight.toDp() + 2.dp }
     val height = when (style) {
-        MonthGridStyle.BARS -> number + 28.dp
+        MonthGridStyle.PICKER -> maxOf(SticklySizes.touch, number + 10.dp)
+        MonthGridStyle.BARS -> number + 30.dp
         MonthGridStyle.TITLES -> number + strip * 4 + 12.dp
     }
     Column(
@@ -139,7 +142,7 @@ private fun DayCell(
             .then(if (isSelected) Modifier.border(1.5.dp, scheme.primary, SticklyShapes.inner) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = description; this.selected = isSelected }
-            .padding(top = 2.dp)
+            .padding(top = if (style == MonthGridStyle.PICKER) (height - 2.dp - number) / 2 else 2.dp)
             .alpha(if (inMonth && enabled) 1f else 0.4f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

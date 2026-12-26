@@ -90,6 +90,7 @@ import com.stickly.ui.components.ChipGroup
 import com.stickly.ui.components.ColorPicker
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
+import com.stickly.ui.components.MonthGridStyle
 import com.stickly.ui.components.SegmentedChoice
 import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.Stepper
@@ -206,9 +207,10 @@ internal fun WhenIsland(
             enabled = !byDates,
             onClick = { onToggle(EditorSection.DATE) },
             expanded = expanded == EditorSection.DATE && !byDates,
-        ) {
-            Reveal { DatePicker(form.date, today, setOf(form.date), { onChange(form.withDate(it)) }) }
-        }
+            expandedContent = {
+                Reveal { DatePicker(form.date, today, setOf(form.date), { onChange(form.withDate(it)) }) }
+            },
+        )
         IslandDivider()
         val scheduleChanged = isNew || form.date != baseline.date || form.time != baseline.time || form.recurrence != baseline.recurrence
         SettingRow(
@@ -216,9 +218,10 @@ internal fun WhenIsland(
             value = timeText(form.time),
             onClick = { onToggle(EditorSection.TIME) },
             expanded = expanded == EditorSection.TIME,
-        ) {
-            Reveal { TimeWheelPicker(form.time, { onChange(form.withTime(it)) }) }
-        }
+            expandedContent = {
+                Reveal { TimeWheelPicker(form.time, { onChange(form.withTime(it)) }) }
+            },
+        )
         if (scheduleChanged && next != null && next.toInstant(zone) <= now) Text(
             stringResource(if (form.quick == QuickTime.NOW) Res.string.editor_time_now else Res.string.editor_time_passed),
             Modifier.padding(start = SticklySpacing.island + SticklySizes.icon + SticklySpacing.l, end = SticklySpacing.island, bottom = SticklySpacing.m),
@@ -232,11 +235,12 @@ internal fun WhenIsland(
                 value = leadText(form.leadMinutes),
                 onClick = { onToggle(EditorSection.LEAD) },
                 expanded = expanded == EditorSection.LEAD,
-            ) {
-                Reveal {
-                    ChipGroup(options.map { leadText(it) }, options.indexOf(form.leadMinutes), { onChange(form.copy(leadMinutes = options[it])) })
-                }
-            }
+                expandedContent = {
+                    Reveal {
+                        ChipGroup(options.map { leadText(it) }, options.indexOf(form.leadMinutes), { onChange(form.copy(leadMinutes = options[it])) })
+                    }
+                },
+            )
         }
     }
 }
@@ -259,25 +263,26 @@ internal fun RepeatIsland(
             value = form.recurrence?.let { recurrenceText(it, form.date) } ?: stringResource(Res.string.editor_repeat_none),
             onClick = { onToggle(EditorSection.REPEAT) },
             expanded = expanded == EditorSection.REPEAT,
-        ) {
-            Reveal {
-                ChipGroup(RepeatKind.entries.map { repeatText(it) }, form.repeat.ordinal, { onChange(form.withRepeat(RepeatKind.entries[it])) })
-                if (form.repeat == RepeatKind.DATES) ChosenDates(form, today, onChange)
-                form.repeat.frequency?.let { frequency ->
-                    Stepper(
-                        form.interval, everyText(frequency, form.interval).replaceFirstChar { it.lowercaseChar() },
-                        { onChange(form.withInterval(it)) }, range = EditorState.INTERVAL_RANGE,
-                    )
-                    when (form.repeat) {
-                        RepeatKind.WEEKLY -> WeekdayPicker(form.weekDays, { onChange(form.toggleWeekDay(it)) })
-                        RepeatKind.MONTHLY -> MonthlyOptions(form, onChange)
-                        RepeatKind.YEARLY -> if (form.date.month == Month.FEBRUARY && form.date.day == 29) Hint(stringResource(Res.string.editor_leap_day))
-                        else -> Unit
+            expandedContent = {
+                Reveal(form.repeat) {
+                    ChipGroup(RepeatKind.entries.map { repeatText(it) }, form.repeat.ordinal, { onChange(form.withRepeat(RepeatKind.entries[it])) })
+                    if (form.repeat == RepeatKind.DATES) ChosenDates(form, today, onChange)
+                    form.repeat.frequency?.let { frequency ->
+                        Stepper(
+                            form.interval, everyText(frequency, form.interval).replaceFirstChar { it.lowercaseChar() },
+                            { onChange(form.withInterval(it)) }, range = EditorState.INTERVAL_RANGE,
+                        )
+                        when (form.repeat) {
+                            RepeatKind.WEEKLY -> WeekdayPicker(form.weekDays, { onChange(form.toggleWeekDay(it)) })
+                            RepeatKind.MONTHLY -> MonthlyOptions(form, onChange)
+                            RepeatKind.YEARLY -> if (form.date.month == Month.FEBRUARY && form.date.day == 29) Hint(stringResource(Res.string.editor_leap_day))
+                            else -> Unit
+                        }
+                        EndOptions(form, today, onChange)
                     }
-                    EndOptions(form, today, onChange)
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -350,23 +355,24 @@ internal fun HistoryIsland(
             stringResource(Res.string.editor_history), icon = Icons.Rounded.History, value = records.size.toString(),
             onClick = { onToggle(EditorSection.HISTORY) },
             expanded = expanded == EditorSection.HISTORY,
-        ) {
-            Reveal {
-                records.sortedByDescending { it.completedAt }.take(HISTORY_ROWS).forEach { record ->
-                    FlowRow(
-                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        val style = MaterialTheme.typography.bodyMedium
-                        Text(occurrenceText(record.occurrence, today, allDay), style = style, color = MaterialTheme.colorScheme.onSurface)
-                        Text(
-                            stringResource(if (record.skipped) Res.string.editor_history_skipped else Res.string.editor_history_done),
-                            style = style, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            expandedContent = {
+                Reveal {
+                    records.sortedByDescending { it.completedAt }.take(HISTORY_ROWS).forEach { record ->
+                        FlowRow(
+                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            val style = MaterialTheme.typography.bodyMedium
+                            Text(occurrenceText(record.occurrence, today, allDay), style = style, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                stringResource(if (record.skipped) Res.string.editor_history_skipped else Res.string.editor_history_done),
+                                style = style, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -393,7 +399,7 @@ private fun DatePicker(
         })
     } else {
         MonthCalendar(
-            months, today, selected, onDayClick, isEnabled = isEnabled,
+            months, today, selected, onDayClick, style = MonthGridStyle.PICKER, isEnabled = isEnabled,
             onTitleClick = { choosing = true },
             onToday = if (months.shows(today)) null else ({ scope.launch { months.show(today) } }),
         )
@@ -405,11 +411,11 @@ private fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Содержимое, которое после раскрытия прокручивается в видимую область. */
+/** Содержимое, которое после раскрытия и при смене [key] прокручивается в видимую область. */
 @Composable
-private fun Reveal(content: @Composable ColumnScope.() -> Unit) {
+private fun Reveal(key: Any? = null, content: @Composable ColumnScope.() -> Unit) {
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(key) {
         delay(EXPAND_MS) // раньше высота ещё растёт
         requester.bringIntoView()
     }
