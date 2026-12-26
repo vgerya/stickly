@@ -1,0 +1,43 @@
+package com.stickly.core.model
+
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+
+/** Цвет-метка. Порядок и имена стабильны: имя хранится в БД. */
+enum class ReminderColor { CORAL, AMBER, LIME, MINT, SKY, INDIGO, VIOLET, GRAPHITE }
+
+/**
+ * Напоминание. Дата и время «плавающие» (местные): 9:00 остаётся 9:00 в любом часовом поясе.
+ *
+ * Жизненный цикл: [next] — самое раннее ещё не обработанное повторение, null — всё выполнено (архив).
+ * Напоминание «висит» (закреплено), когда наступил [com.stickly.core.engine.ReminderEngine.triggerAt].
+ */
+data class Reminder(
+    val id: Long = 0,
+    val title: String,
+    val notes: String = "",
+    val color: ReminderColor = ReminderColor.CORAL,
+    val startDate: LocalDate,
+    /** Для [allDay] это время, в которое всплывает уведомление. */
+    val time: LocalTime,
+    val allDay: Boolean = false,
+    /** За сколько минут до события закрепить уведомление (0 — в момент события). */
+    val leadMinutes: Int = 0,
+    val recurrence: Recurrence? = null,
+    val next: LocalDateTime? = null,
+    /** Явно отложено до этого момента. */
+    val snoozedUntil: Instant? = null,
+    val createdAt: Instant,
+)
+
+/** Запись истории: повторение [occurrence] закрыто пользователем. */
+data class Completion(
+    val id: Long = 0,
+    val reminderId: Long,
+    val occurrence: LocalDateTime,
+    val completedAt: Instant,
+    /** true — пропущено, false — выполнено. */
+    val skipped: Boolean = false,
+)
