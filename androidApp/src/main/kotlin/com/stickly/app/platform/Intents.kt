@@ -1,0 +1,76 @@
+package com.stickly.app.platform
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import com.stickly.app.MainActivity
+import com.stickly.app.receiver.ActionReceiver
+import com.stickly.app.receiver.AlarmReceiver
+import com.stickly.core.model.Reminder
+import com.stickly.ui.DeepLink
+
+/**
+ * Все Intent приложения. PendingIntent различаются действием и data (stickly://reminder/42), а не extras:
+ * extras система при сравнении игнорирует.
+ */
+object Intents {
+    const val DONE = "com.stickly.app.action.DONE"
+    const val PLUS_HOUR = "com.stickly.app.action.PLUS_HOUR"
+    const val DISMISSED = "com.stickly.app.action.DISMISSED"
+    const val WAKE = "com.stickly.app.action.WAKE"
+    const val SAFETY = "com.stickly.app.action.SAFETY"
+    private const val OPEN = "com.stickly.app.action.OPEN"
+    private const val SNOOZE = "com.stickly.app.action.SNOOZE"
+    private const val NEW = "com.stickly.app.action.NEW"
+    private const val EXTRA_TOKEN = "token"
+    private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+
+    private fun uri(id: Long): Uri = Uri.parse("stickly://reminder/$id")
+
+    fun reminderId(intent: Intent): Long? =
+        intent.data?.takeIf { it.scheme == "stickly" && it.host == "reminder" }?.lastPathSegment?.toLongOrNull()
+
+    fun token(intent: Intent): String? = intent.getStringExtra(EXTRA_TOKEN)
+
+    /** Состояние, для которого нарисована кнопка: защищает от двойного нажатия и устаревших уведомлений. */
+    fun tokenOf(reminder: Reminder): String = "${reminder.next}|${reminder.snoozedUntil}"
+
+    fun broadcast(context: Context, action: String, reminder: Reminder): PendingIntent = PendingIntent.getBroadcast(
+        context, 0,
+        Intent(context, ActionReceiver::class.java).setAction(action).setData(uri(reminder.id))
+            .putExtra(EXTRA_TOKEN, tokenOf(reminder))
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+        FLAGS,
+    )
+
+    fun summaryDismissed(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, ActionReceiver::class.java).setAction(DISMISSED), FLAGS,
+    )
+
+    fun alarm(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
+        context, if (action == SAFETY) 1 else 0,
+        Intent(context, AlarmReceiver::class.java).setAction(action).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+        FLAGS,
+    )
+
+    fun activity(context: Context, link: DeepLink?): PendingIntent =
+        PendingIntent.getActivity(context, 0, activityIntent(context, link), FLAGS)
+
+    fun activityIntent(context: Context, link: DeepLink?): Intent =
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+            when (link) {
+                null -> action = Intent.ACTION_MAIN
+                is DeepLink.Open -> setAction(OPEN).setData(uri(link.reminderId))
+                is DeepLink.Snooze -> setAction(SNOOZE).setData(uri(link.reminderId))
+                DeepLink.New -> action = NEW
+            }
+        }
+
+    fun deepLink(intent: Intent?): DeepLink? = when (intent?.action) {
+        OPEN -> reminderId(intent)?.let(DeepLink::Open)
+        SNOOZE -> reminderId(intent)?.let(DeepLink::Snooze)
+        NEW -> DeepLink.New
+        else -> null
+    }
+}

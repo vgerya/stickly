@@ -1,0 +1,308 @@
+package com.stickly.app.platform
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+import com.stickly.app.receiver.SystemEventReceiver
+import com.stickly.core.model.Reminder
+import com.stickly.ui.DeepLink
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDateTime
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestApp::class, qualifiers = "ru")
+class ShadeTest {
+    private val app get() = RuntimeEnvironment.getApplication() as TestApp
+    private val manager get() = app.getSystemService(NotificationManager::class.java)
+    private val alarms get() = shadowOf(app.getSystemService(AlarmManager::class.java))
+
+    @Before fun allowExact() = ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+    private fun resync() = runBlocking { app.graph.commands.resync() }
+    private fun put(vararg r: Reminder) { r.forEach(app.repository::put); resync() }
+    private fun shown(): List<StatusBarNotification> = manager.activeNotifications.toList()
+    private fun shade(id: Long): Notification? = shown().find { it.tag == "reminder:$id" }?.notification
+    private fun advance(d: Duration) { app.clock.now += d }
+    private fun PendingIntent.fire() {
+        assertTrue(shadowOf(this).isBroadcastIntent)
+        deliver(shadowOf(this).savedIntent)
+    }
+
+    /** Robolectric не доставляет явные broadcast приёмникам из манифеста: проверяем, что приёмник там есть, и подставляем его. */
+    private fun deliver(intent: Intent) {
+        val component = intent.component!!
+        assertTrue(app.packageManager.getReceiverInfo(component, 0).directBootAware)
+        val receiver = Class.forName(component.className).getDeclaredConstructor().newInstance() as BroadcastReceiver
+        val filter = IntentFilter(intent.action).apply { intent.data?.let { addDataScheme(it.scheme) } }
+        app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        app.sendBroadcast(Intent(intent).setComponent(null))
+        ShadowLooper.idleMainLooper()
+        app.unregisterReceiver(receiver)
+    }
+    private fun Notification.button(i: Int) = actions[i].actionIntent
+    /** Звенит то, что не заглушено через группу и не помечено «только первый раз». */
+    private fun Notification.rings() =
+        groupAlertBehavior == Notification.GROUP_ALERT_ALL && flags and Notification.FLAG_ONLY_ALERT_ONCE == 0
+    private fun safety() = alarms.scheduledAlarms
+        .single { shadowOf(it.operation).savedIntent.action == Intents.SAFETY }
+    private fun wakes() = alarms.scheduledAlarms
+        .filter { shadowOf(it.operation).savedIntent.action == Intents.WAKE }
+
+    @Test fun `наступившее висит, будущее нет`() {
+        put(reminder(1, notes = "молоко\nхлеб"), reminder(2, LocalDateTime(2026, 3, 10, 13, 0)))
+        assertEquals(listOf("reminder:1"), shown().map { it.tag })
+        val n = shade(1)!!
+        assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertTrue(n.flags and Notification.FLAG_AUTO_CANCEL == 0)
+        assertNotNull(n.deleteIntent)
+        assertEquals(3, n.actions.size)
+        assertContains(n.extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT).toString(), "молоко\nхлеб")
+        assertContains(n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(), "12:00")
+        assertTrue(n.rings())
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, manager.getNotificationChannel(n.channelId).importance)
+    }
+
+    @Test fun `смахнутое возвращается без звука`() {
+        put(reminder(1))
+        val deleted = shade(1)!!.deleteIntent
+        manager.cancel("reminder:1", AndroidReminderPlatform.NOTIFICATION_ID)
+        assertNull(shade(1))
+        deleted.fire()
+        assertFalse(assertNotNull(shade(1)).rings())
+    }
+
+    @Test fun `повторная синхронизация ничего не перевыпускает`() {
+        put(reminder(1))
+        // Перевыпуск был бы бесшумным, поэтому уцелевший «звонкий» флаг доказывает, что его не было.
+        resync()
+        assertTrue(shade(1)!!.rings())
+    }
+
+    @Test fun `Выполнено снимает, а повторное нажатие и устаревшая кнопка безвредны`() {
+        put(reminder(1))
+        val done = shade(1)!!.button(0)
+        done.fire()
+        assertNull(shade(1))
+        assertNull(app.repository.items.value.getValue(1).next)
+        // Повторяющееся уже перешло на завтра: второе нажатие не должно закрыть и завтрашнее.
+        val tomorrow = reminder(1, LocalDateTime(2026, 3, 11, 12, 0))
+        app.repository.put(tomorrow)
+        done.fire()
+        assertEquals(tomorrow, app.repository.items.value.getValue(1))
+    }
+
+    @Test fun `плюс час прячет и возвращает со звуком`() {
+        put(reminder(1))
+        shade(1)!!.button(1).fire()
+        assertNull(shade(1))
+        assertEquals(app.clock.now + 1.hours, app.repository.items.value.getValue(1).snoozedUntil)
+        assertEquals((app.clock.now + 1.hours).toEpochMilliseconds() + 1, wakes().single().triggerAtMs)
+        advance(1.hours)
+        wakes().single().operation!!.fire()
+        assertTrue(assertNotNull(shade(1)).rings())
+    }
+
+    @Test fun `Отложить открывает приложение на нужном напоминании`() {
+        put(reminder(1), reminder(2))
+        val pending = shade(2)!!.button(2)
+        assertTrue(shadowOf(pending).isActivityIntent)
+        assertEquals(DeepLink.Snooze(2), Intents.deepLink(shadowOf(pending).savedIntent))
+        assertEquals(DeepLink.Open(1), Intents.deepLink(shadowOf(shade(1)!!.contentIntent).savedIntent))
+    }
+
+    @Test fun `кнопки разных напоминаний не путаются`() {
+        val far = 1L + (1L shl 32) // тот же Int, что и у 1
+        put(reminder(1), reminder(2), reminder(far))
+        assertEquals(3, shown().size)
+        val all = listOf(1L, 2L, far).flatMap { id ->
+            val n = shade(id)!!
+            n.actions.map { it.actionIntent } + n.contentIntent + n.deleteIntent
+        }
+        assertEquals(all.size, all.toSet().size)
+        assertTrue(all.all { it.isImmutable })
+        shade(1)!!.button(0).fire()
+        assertEquals(setOf("reminder:2", "reminder:$far"), shown().map { it.tag }.toSet())
+        assertNotEquals(shade(2)!!.group, shade(far)!!.group)
+    }
+
+    @Test fun `после перезагрузки всё возвращается бесшумно`() {
+        put(reminder(1), reminder(2))
+        for (action in listOf(Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED)) {
+            manager.cancelAll()
+            deliver(Intent(app, SystemEventReceiver::class.java).setAction(action))
+            assertEquals(2, shown().size, action)
+            assertTrue(shown().none { it.notification.rings() })
+        }
+    }
+
+    @Test fun `все системные события приходят в приёмник, доступный до разблокировки`() {
+        for (action in listOf(
+            Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+        )) {
+            val found = app.packageManager.queryBroadcastReceivers(Intent(action).setPackage(app.packageName), 0)
+            val info = found.single { it.activityInfo.name == SystemEventReceiver::class.java.name }.activityInfo
+            assertTrue(info.directBootAware, action)
+            assertFalse(info.exported, action)
+        }
+    }
+
+    @Test fun `один точный будильник на ближайшее`() {
+        put(
+            reminder(1, LocalDateTime(2026, 3, 10, 15, 0)),
+            reminder(2, LocalDateTime(2026, 3, 10, 13, 0)),
+            reminder(3, LocalDateTime(2026, 3, 12, 13, 0)),
+        )
+        assertEquals((app.clock.now + 1.hours).toEpochMilliseconds() + 1, wakes().single().triggerAtMs)
+        assertEquals(2, alarms.scheduledAlarms.size) // + страховочный
+        app.repository.items.value = emptyMap()
+        resync()
+        assertTrue(wakes().isEmpty())
+    }
+
+    @Test fun `без разрешения на точные будильники всё равно проснётся`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        put(reminder(1, LocalDateTime(2026, 3, 10, 13, 0)))
+        assertEquals(1, wakes().size)
+    }
+
+    @Test fun `очень далёкая дата достигается переходами`() {
+        put(reminder(1, LocalDateTime(9999, 12, 31, 23, 59)))
+        assertEquals((app.clock.now + 30.days).toEpochMilliseconds() + 1, wakes().single().triggerAtMs)
+    }
+
+    @Test fun `пропущенные копятся, новое повторение звенит`() {
+        app.daily += 1
+        put(reminder(1))
+        advance(2.days)
+        wakes().single().operation!!.fire()
+        val n = shade(1)!!
+        assertContains(n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(), "пропущено: 2")
+        assertTrue(n.rings())
+        assertEquals(1, shown().size)
+        assertEquals((app.clock.now + 1.days).toEpochMilliseconds() + 1, wakes().single().triggerAtMs)
+    }
+
+    @Test fun `больше лимита — 45 и сводка, сводка тоже возвращается`() {
+        put(*(1L..60L).map { reminder(it) }.toTypedArray())
+        assertEquals(46, shown().size)
+        val overflow = shown().single { it.tag == AndroidReminderPlatform.OVERFLOW_TAG }.notification
+        assertContains(overflow.extras.getCharSequence(Notification.EXTRA_TITLE).toString(), "15 напоминаний")
+        manager.cancel(AndroidReminderPlatform.OVERFLOW_TAG, AndroidReminderPlatform.NOTIFICATION_ID)
+        overflow.deleteIntent.fire()
+        assertEquals(46, shown().size)
+    }
+
+    @Test fun `пока уведомления запрещены, звонок не тратится`() {
+        shadowOf(manager).setNotificationsEnabled(false)
+        put(reminder(1), reminder(2, LocalDateTime(2026, 3, 10, 13, 0)))
+        assertTrue(shown().isEmpty())
+        assertEquals(1, wakes().size)
+        shadowOf(manager).setNotificationsEnabled(true)
+        resync()
+        assertTrue(shade(1)!!.rings())
+    }
+
+    @Test fun `ошибка базы не роняет приёмник и назначает повтор`() {
+        put(reminder(1))
+        app.repository.failing = true
+        shade(1)!!.deleteIntent.fire()
+        assertTrue(safety().triggerAtMs <= System.currentTimeMillis() + 15.minutes.inWholeMilliseconds)
+        assertNotNull(shade(1))
+    }
+
+    @Test fun `память о звонках лежит в device-protected хранилище`() {
+        put(reminder(1))
+        val store = RingStore(app).load()
+        assertEquals(NOON, store.getValue(1).occurrence)
+        val prefs = app.createDeviceProtectedStorageContext().getSharedPreferences("stickly_rings", Context.MODE_PRIVATE)
+        assertEquals(1, prefs.all.size)
+    }
+
+    @Test fun `пока висит — сверка каждые 15 минут, она бесшумно возвращает пропавшее и ставит следующую`() {
+        put(reminder(1), reminder(2))
+        repeat(3) {
+            assertEquals((app.clock.now + 15.minutes).toEpochMilliseconds(), safety().triggerAtMs)
+            assertEquals(AlarmManager.RTC_WAKEUP, safety().type)
+            manager.cancel("reminder:1", AndroidReminderPlatform.NOTIFICATION_ID) // пропало без deleteIntent
+            advance(15.minutes)
+            safety().operation!!.fire()
+            assertFalse(assertNotNull(shade(1)).rings())
+            assertNotNull(shade(2))
+        }
+    }
+
+    @Test fun `когда ничего не висит, сверка редкая и не мешает основному будильнику`() {
+        put(reminder(1, LocalDateTime(2026, 3, 10, 13, 0)))
+        assertEquals((app.clock.now + 12.hours).toEpochMilliseconds(), safety().triggerAtMs)
+        assertEquals(1, wakes().size)
+        assertNotEquals(wakes().single().operation, safety().operation)
+    }
+
+    @Test fun `сбой базы не снимает висящее ни в одном приёмнике`() {
+        put(reminder(1), reminder(2))
+        app.repository.failing = true
+        safety().operation!!.fire()
+        deliver(Intent(app, SystemEventReceiver::class.java).setAction(Intent.ACTION_BOOT_COMPLETED))
+        app.resync()
+        assertEquals(2, shown().size)
+        app.repository.failing = false
+        manager.cancelAll()
+        safety().operation!!.fire()
+        assertEquals(2, shown().size)
+    }
+
+    @Test fun `перевод часов назад не снимает висящее, выполнить и отложить по-прежнему можно`() {
+        put(reminder(1), reminder(2))
+        advance(-(3.days))
+        deliver(Intent(app, SystemEventReceiver::class.java).setAction(Intent.ACTION_TIME_CHANGED))
+        assertEquals(2, shown().size)
+        manager.cancelAll()
+        deliver(Intent(app, SystemEventReceiver::class.java).setAction(Intent.ACTION_BOOT_COMPLETED))
+        assertEquals(2, shown().size)
+        assertTrue(shown().none { it.notification.rings() })
+        shade(1)!!.button(0).fire()
+        shade(2)!!.button(1).fire()
+        assertTrue(shown().isEmpty())
+    }
+
+    @Test fun `вернувшееся из отложенного тоже переживает перевод часов, а перенос на будущее снимает`() {
+        put(reminder(1))
+        shade(1)!!.button(1).fire()
+        advance(1.hours)
+        resync()
+        advance(-(2.hours))
+        resync()
+        assertNotNull(shade(1))
+        put(reminder(1, LocalDateTime(2026, 3, 11, 9, 0)))
+        assertNull(shade(1))
+    }
+}
