@@ -8,14 +8,17 @@ import com.stickly.app.platform.NotificationActions
 import com.stickly.app.platform.WakeScheduler
 import com.stickly.app.widget.HomeWidgets
 import com.stickly.app.widget.UndoOffers
+import com.stickly.app.widget.WidgetRenderer
 import com.stickly.core.data.ReminderRepository
 import com.stickly.core.data.createReminderRepository
 import com.stickly.core.engine.ReminderService
+import com.stickly.core.widget.widgetContent
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Зависимости приложения. */
@@ -55,6 +58,24 @@ open class SticklyApplication : Application() {
                 Log.e(TAG, "Не удалось синхронизировать шторку", e)
                 watch()
             }
+        }
+    }
+
+    /** Предложить виджет с содержимым группы на картинке. Без картинки обойдёмся, без виджета — нет. */
+    fun addWidget(folderId: Long?) {
+        scope.launch {
+            val preview = try {
+                val service = graph.service
+                val now = service.now()
+                val content = widgetContent(
+                    service.reminders.first(), service.folders.first(), folderId, now, service.timeZone(),
+                )
+                WidgetRenderer(this@SticklyApplication, now, service.timeZone()).preview(content)
+            } catch (e: Exception) {
+                Log.w(TAG, "Не удалось нарисовать образец виджета", e)
+                null
+            }
+            HomeWidgets.pin(this@SticklyApplication, folderId, preview)
         }
     }
 

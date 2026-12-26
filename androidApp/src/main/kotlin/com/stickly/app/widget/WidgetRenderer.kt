@@ -69,17 +69,30 @@ class WidgetRenderer(
         WidgetForm.LIST, WidgetForm.LIST_NARROW -> list(widgetId, content, wide = form == WidgetForm.LIST)
     }
 
+    /**
+     * Картинка для диалога «Добавить виджет». Список там не наполняется, поэтому две строки вложены напрямую.
+     * null — показать нечего, лаунчер возьмёт обычный образец.
+     */
+    fun preview(content: WidgetContent): RemoteViews? {
+        val rows = (content.pinned.map { pinnedRow(it, wide = true) } + content.upcoming.map { upcomingRow(it, wide = true) })
+            .take(PREVIEW_ROWS).ifEmpty { return null }
+        return RemoteViews(context.packageName, R.layout.widget_preview).apply {
+            setTextViewText(R.id.widget_heading, headingOf(content))
+            removeAllViews(R.id.widget_preview_rows)
+            rows.forEach { addView(R.id.widget_preview_rows, it) }
+        }
+    }
+
+    private fun headingOf(content: WidgetContent): String = when {
+        content.folder != null -> content.folder!!.name
+        content.pinnedTotal > 0 -> context.getString(R.string.widget_pinned_count, content.pinnedTotal)
+        else -> context.getString(R.string.widget_nothing_pinned)
+    }
+
     private fun list(widgetId: Int, content: WidgetContent, wide: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_list)
         val folder = content.folder
-        views.setTextViewText(
-            R.id.widget_heading,
-            when {
-                folder != null -> folder.name
-                content.pinnedTotal > 0 -> context.getString(R.string.widget_pinned_count, content.pinnedTotal)
-                else -> context.getString(R.string.widget_nothing_pinned)
-            },
-        )
+        views.setTextViewText(R.id.widget_heading, headingOf(content))
         if (!wide) { // места на булавку и счётчик нет, зато название помещается в две строки
             views.setViewVisibility(R.id.widget_pin, View.GONE)
             views.setViewPadding(R.id.widget_heading, 0, 0, 0, 0)
@@ -278,6 +291,7 @@ class WidgetRenderer(
     companion object {
         /** RemoteViews едут через binder (≈1 МБ на всё), причём сразу в двух вариантах размера. */
         const val MAX_ROWS = 25
+        private const val PREVIEW_ROWS = 2
         private const val MAX_TITLE = 120
         private const val ROW_TYPES = 5
         private const val ID_SECTION = -2L

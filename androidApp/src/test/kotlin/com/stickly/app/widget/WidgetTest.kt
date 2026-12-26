@@ -370,4 +370,46 @@ class WidgetTest {
         assertEquals(android.app.Activity.RESULT_OK, scenario.result.resultCode)
         assertEquals(id, scenario.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
     }
+
+    private fun placed(folderId: Long, widgetId: Int) {
+        val callback = Intents.widgetPinned(app, folderId)
+        assertFalse(callback.isImmutable)
+        val intent = Intent(shadowOf(callback).savedIntent).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        assertFalse(app.packageManager.getReceiverInfo(intent.component!!, 0).exported)
+        WidgetPinnedReceiver().onReceive(app, intent)
+        ShadowLooper.idleMainLooper()
+    }
+
+    @Test fun `виджет, добавленный из группы, сразу показывает её`() {
+        val folder = runBlocking { app.repository.saveFolder(Folder(name = "Дом")) }
+        put(reminder(1).copy(folderId = folder), reminder(2))
+        shadowOf(widgets).addBoundWidget(
+            5, AppWidgetProviderInfo().apply { provider = ComponentName(app, ReminderWidgetProvider::class.java) },
+        )
+        placed(folder, 5)
+        assertEquals(folder, WidgetChoices(app)[5])
+        assertEquals("Дом", shown(5).text(R.id.widget_heading))
+        assertEquals(listOf("Напоминание 1"), shown(5).titles())
+        assertNotEquals(Intents.widgetPinned(app, 1), Intents.widgetPinned(app, 2))
+    }
+
+    @Test fun `чужой или пропавший id группу не получает`() {
+        shadowOf(widgets).addBoundWidget(6, AppWidgetProviderInfo().apply { provider = ComponentName("com.other", "Widget") })
+        placed(1, 6)
+        placed(1, 777)
+        placed(1, AppWidgetManager.INVALID_APPWIDGET_ID)
+        assertEquals(listOf<Long?>(null, null, null), listOf(6, 777, AppWidgetManager.INVALID_APPWIDGET_ID).map { WidgetChoices(app)[it] })
+    }
+
+    @Test fun `образец показывает содержимое группы, пустая группа — обычный образец`() {
+        val folder = Folder(1, "Дом")
+        val r = reminder(1, title = "Полить цветы").copy(folderId = 1)
+        val renderer = WidgetRenderer(app, now, UTC)
+        val host = AppWidgetHostView(app)
+        val view = assertNotNull(renderer.preview(widgetContent(listOf(r, reminder(2)), listOf(folder), 1, now, UTC))).apply(app, host)
+        assertEquals("Дом", view.text(R.id.widget_heading))
+        assertEquals("Полить цветы", view.text(R.id.widget_title))
+        assertEquals(1, view.findViewById<android.view.ViewGroup>(R.id.widget_preview_rows).childCount)
+        assertNull(renderer.preview(widgetContent(emptyList(), listOf(folder), 1, now, UTC)))
+    }
 }
