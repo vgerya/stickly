@@ -1,0 +1,45 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew
+      - name: Tests
+        run: ./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+      - name: Debug APK
+        run: ./gradlew :androidApp:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: stickly-debug, path: androidApp/build/outputs/apk/debug/*.apk }
+
+      # Подписанный релиз: только для тега v* и только если в секретах репозитория лежит ключ.
+      - name: Signed release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          KEYSTORE_B64: ${{ secrets.STICKLY_KEYSTORE_B64 }}
+          STICKLY_KEYSTORE_PASSWORD: ${{ secrets.STICKLY_KEYSTORE_PASSWORD }}
+          STICKLY_KEY_ALIAS: ${{ secrets.STICKLY_KEY_ALIAS }}
+          STICKLY_KEY_PASSWORD: ${{ secrets.STICKLY_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::notice::Секрет STICKLY_KEYSTORE_B64 не задан, релиз не собирается"; exit 0; fi
+          export STICKLY_KEYSTORE="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_B64" | base64 -d > "$STICKLY_KEYSTORE"
+          V="${GITHUB_REF_NAME#v}"
+          IFS=. read -r MA MI PA <<< "${V%%-*}"
+          ./gradlew :androidApp:assembleRelease -Pstickly.versionName="$V" -Pstickly.versionCode=$((MA*10000+MI*100+PA))
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "Stickly-$V.apk"
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "Stickly-$V.apk" --clobber
