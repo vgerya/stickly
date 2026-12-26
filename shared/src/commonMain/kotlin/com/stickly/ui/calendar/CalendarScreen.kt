@@ -114,6 +114,7 @@ fun CalendarScreen(
     val today = now.toLocalDateTime(zone).date
     val reminders by service.reminders.collectAsState(null)
     val history by service.history.collectAsState(null)
+    val folders by service.folders.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
 
     var selected by rememberSaveable(stateSaver = DateSaver) { mutableStateOf(today) }
@@ -188,6 +189,7 @@ fun CalendarScreen(
                     Box(Modifier.animateItem().widthIn(max = MaxWidth).padding(bottom = SticklySpacing.s)) {
                         OccurrenceCard(item, now, zone, onOpen, onSnooze, onActions, { onComplete(item.reminder.id, item.reminder.next) },
                             restore = latest[item.reminder.id]?.takeIf { item.isClosed && it.occurrence == item.occurrence }, onRestore = onRestore,
+                            folderText = folders.firstOrNull { it.id == item.reminder.folderId }?.name,
                         )
                     }
                 }
@@ -220,7 +222,7 @@ private fun LocalDate.sameMonth(other: LocalDate) = year == other.year && month 
 private fun OccurrenceCard(
     item: CalendarOccurrence, now: Instant, zone: TimeZone,
     onOpen: (Long) -> Unit, onSnooze: (Long) -> Unit, onActions: (Long) -> Unit, onDone: () -> Unit,
-    restore: Completion?, onRestore: (Completion) -> Unit,
+    restore: Completion?, onRestore: (Completion) -> Unit, folderText: String?,
 ) {
     val reminder = item.reminder
     val isCurrent = item.occurrence == reminder.next && !item.isClosed
@@ -251,6 +253,7 @@ private fun OccurrenceCard(
         onClick = { onOpen(reminder.id) },
         notes = reminder.notes,
         repeatText = reminder.recurrence?.let { recurrenceText(it, reminder.startDate) },
+        folderText = folderText,
         missedText = if (missed > 0) stringResource(Res.string.calendar_missed, missed) else null,
         onLongClick = { onActions(reminder.id) },
         onDone = if (actionable) onDone else null,

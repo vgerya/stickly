@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import com.stickly.res.action_restore
 import com.stickly.res.action_snooze
 import com.stickly.res.actions_delete
 import com.stickly.res.actions_edit
+import com.stickly.res.actions_move
 import com.stickly.res.actions_skip
 import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.SticklyBottomSheet
@@ -26,7 +28,7 @@ import com.stickly.ui.rememberSheetCloser
 import com.stickly.ui.theme.SticklySpacing
 import org.jetbrains.compose.resources.stringResource
 
-/** Лист действий по долгому нажатию. [onSnooze] и [onEdit] сразу открывают следующий экран. */
+/** Лист действий по долгому нажатию. [onSnooze], [onMove] и [onEdit] сразу открывают следующий экран. */
 @Composable
 fun ActionsSheet(
     item: ReminderItem,
@@ -35,6 +37,7 @@ fun ActionsSheet(
     onSnooze: () -> Unit,
     onSkip: () -> Unit,
     onRestore: () -> Unit,
+    onMove: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -50,6 +53,10 @@ fun ActionsSheet(
             } else if (item.restore != null) {
                 SettingRow(stringResource(Res.string.action_restore), icon = Icons.AutoMirrored.Rounded.Undo, onClick = { closer.close(onRestore) })
             }
+            SettingRow(
+                stringResource(Res.string.actions_move), icon = Icons.Rounded.Folder, onClick = onMove,
+                value = item.folderName,
+            )
             SettingRow(stringResource(Res.string.actions_edit), icon = Icons.Rounded.Edit, onClick = onEdit)
             SettingRow(stringResource(Res.string.actions_delete), icon = Icons.Rounded.Delete, onClick = { closer.close(onDelete) })
         }

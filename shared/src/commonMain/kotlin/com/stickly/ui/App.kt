@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -49,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.stickly.core.engine.ReminderService
 import com.stickly.core.model.Completion
+import com.stickly.core.model.Folder
 import com.stickly.res.Res
 import com.stickly.res.message_already_done
 import com.stickly.res.message_deleted
@@ -56,13 +58,18 @@ import com.stickly.res.message_deleted_many
 import com.stickly.res.message_done
 import com.stickly.res.message_done_many
 import com.stickly.res.message_failed
+import com.stickly.res.message_folder_deleted
+import com.stickly.res.message_folder_deleted_many
 import com.stickly.res.message_gone
+import com.stickly.res.message_moved
+import com.stickly.res.message_moved_out
 import com.stickly.res.message_skipped
 import com.stickly.res.message_skipped_many
 import com.stickly.res.message_skipped_short
 import com.stickly.res.message_undo
 import com.stickly.res.message_undo_many
 import com.stickly.res.tab_calendar
+import com.stickly.res.tab_groups
 import com.stickly.res.tab_list
 import com.stickly.res.tab_list_badge
 import com.stickly.ui.calendar.CalendarScreen
@@ -71,6 +78,11 @@ import com.stickly.ui.components.SticklyNavigationBar
 import com.stickly.ui.components.SticklySnackbarHost
 import com.stickly.ui.editor.EditorScreen
 import com.stickly.ui.format.snoozedText
+import com.stickly.ui.groups.AddExistingSheet
+import com.stickly.ui.groups.GroupEditSheet
+import com.stickly.ui.groups.GroupScreen
+import com.stickly.ui.groups.GroupsScreen
+import com.stickly.ui.groups.MoveSheet
 import com.stickly.ui.list.ActionsSheet
 import com.stickly.ui.list.ListActions
 import com.stickly.ui.list.ListScreen
@@ -92,6 +104,10 @@ interface PlatformBridge {
 
     /** Версия для «О приложении»; null — не показывать. */
     val appVersion: String? get() = null
+
+    /** Лаунчер умеет закреплять виджет по просьбе приложения. */
+    val canAddWidget: Boolean get() = false
+    fun addWidget() {}
 }
 enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BATTERY_RESTRICTED }
 
@@ -99,7 +115,8 @@ enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BAT
 sealed interface DeepLink {
     data class Open(val reminderId: Long) : DeepLink
     data class Snooze(val reminderId: Long) : DeepLink
-    data object New : DeepLink
+    /** [folderId] — сразу в этой группе; такой уже нет — без группы. */
+    data class New(val folderId: Long? = null) : DeepLink
 }
 
 @Composable
@@ -148,7 +165,7 @@ private suspend fun openDeepLink(link: DeepLink, service: ReminderService, nav: 
         nav.tab = Tab.LIST
     }
     when (link) {
-        DeepLink.New -> { nav.sheet = null; nav.openEditor(null) }
+        is DeepLink.New -> { nav.sheet = null; nav.openEditor(null, folderId = link.folderId) }
         is DeepLink.Open -> if (service.get(link.reminderId) != null) {
             nav.sheet = null
             nav.openEditor(link.reminderId)
@@ -184,7 +201,7 @@ private fun Screens(
     }
 
     // Объявлены раньше экранов: их собственные обработчики «Назад» важнее.
-    BackHandler(top == null && nav.tab == Tab.CALENDAR) { nav.tab = Tab.LIST }
+    BackHandler(top == null && nav.tab != Tab.LIST) { nav.tab = Tab.LIST }
     BackHandler(top != null) { if (top != null) close(top.key) }
 
     Box(Modifier.fillMaxSize()) {
@@ -196,7 +213,16 @@ private fun Screens(
             }
             CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                 when (top) {
-                    is Overlay.Settings -> SettingsScreen(issues, bridge.appVersion, bridge::fix, { close(top.key) })
+                    is Overlay.Settings -> SettingsScreen(
+                        issues, bridge.appVersion, bridge::fix, { close(top.key) }, onAddWidget = if (bridge.canAddWidget) bridge::addWidget else null,
+                    )
+                    is Overlay.Group -> GroupScreen(
+                        list, top.folderId, listActions(vm, nav, bridge, top.folderId),
+                        onBack = { close(top.key) },
+                        onEdit = { top.folderId?.let { nav.sheet = Sheet(Sheet.Kind.GROUP_EDIT, it) } },
+                        onDelete = { top.folderId?.let(vm::deleteFolder) },
+                        onAddExisting = { top.folderId?.let { nav.sheet = Sheet(Sheet.Kind.GROUP_ADD, it) } },
+                    )
                     is Overlay.Editor -> EditorScreen(
                         service, top.reminderId, top.date,
                         onClose = { close(top.key) },
@@ -204,29 +230,27 @@ private fun Screens(
                         onSnooze = { nav.sheet = Sheet(Sheet.Kind.SNOOZE, it, editorKey = top.key) },
                         onCompleted = vm::onCompleted,
                         onDeleted = vm::onDeleted,
+                        onCreateFolder = vm::saveFolder,
+                        initialFolderId = top.folderId,
                     )
                 }
             }
         }
         // Один снекбар на всё приложение: смена вкладки или экрана не отнимает «Отменить». Стоит над FAB и кнопками редактора.
         val bottom = if (top == null) WindowInsets(bottom = barHeight) else WindowInsets.navigationBars
-        val gap = when (top) { null -> 80.dp; is Overlay.Editor -> 72.dp; is Overlay.Settings -> 0.dp }
+        val gap = when (top) { null -> 80.dp; is Overlay.Editor -> 72.dp; is Overlay.Settings -> 0.dp; is Overlay.Group -> 80.dp }
         AppSnackbar(vm, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.ime.union(bottom).only(WindowInsetsSides.Bottom)).padding(bottom = gap))
     }
     Sheets(service, vm, nav, list, ::close)
 }
 
+/** Действия карточек одинаковы в «Списке» и в группе; [folderId] — куда попадёт созданное отсюда. */
 @Composable
-private fun Tabs(
-    service: ReminderService, bridge: PlatformBridge, vm: AppViewModel, nav: Navigator,
-    list: ReminderListState?, issues: List<ReliabilityIssue>, saved: SaveableStateHolder, onBarHeight: (Int) -> Unit,
-) {
-    val pinned = list?.pinned?.size ?: 0
-    val recovery by vm.recovery.collectAsStateWithLifecycle()
-    val actions = remember(vm, nav, bridge) {
+private fun listActions(vm: AppViewModel, nav: Navigator, bridge: PlatformBridge, folderId: Long? = null): ListActions =
+    remember(vm, nav, bridge, folderId) {
         object : ListActions {
             override fun open(id: Long) = nav.openEditor(id)
-            override fun create() = nav.openEditor(null)
+            override fun create() = nav.openEditor(null, folderId = folderId)
             override fun complete(item: ReminderItem) = vm.complete(item.id, item.occurrence)
             override fun snooze(id: Long) { nav.sheet = Sheet(Sheet.Kind.SNOOZE, id) }
             override fun more(id: Long) { nav.sheet = Sheet(Sheet.Kind.ACTIONS, id) }
@@ -236,6 +260,15 @@ private fun Tabs(
             override fun fix(issue: ReliabilityIssue) = bridge.fix(issue)
         }
     }
+
+@Composable
+private fun Tabs(
+    service: ReminderService, bridge: PlatformBridge, vm: AppViewModel, nav: Navigator,
+    list: ReminderListState?, issues: List<ReliabilityIssue>, saved: SaveableStateHolder, onBarHeight: (Int) -> Unit,
+) {
+    val pinned = list?.pinned?.size ?: 0
+    val recovery by vm.recovery.collectAsStateWithLifecycle()
+    val actions = listActions(vm, nav, bridge)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -244,6 +277,7 @@ private fun Tabs(
                 listOf(
                     SticklyNavItem(stringResource(Res.string.tab_list), Icons.Rounded.PushPin, pinned, stringResource(Res.string.tab_list_badge, pinned)),
                     SticklyNavItem(stringResource(Res.string.tab_calendar), Icons.Rounded.CalendarMonth),
+                    SticklyNavItem(stringResource(Res.string.tab_groups), Icons.Rounded.Folder),
                 ),
                 nav.tab.ordinal, { nav.tab = Tab.entries[it] },
                 Modifier.onSizeChanged { onBarHeight(it.height) },
@@ -253,6 +287,9 @@ private fun Tabs(
         saved.SaveableStateProvider(nav.tab.name) {
             when (nav.tab) {
                 Tab.LIST -> ListScreen(list, issues.minOrNull(), recovery, actions, Modifier.padding(inner).consumeWindowInsets(inner))
+                Tab.GROUPS -> GroupsScreen(
+                    list, nav::openGroup, { nav.sheet = Sheet(Sheet.Kind.GROUP_NEW, 0) }, Modifier.padding(inner).consumeWindowInsets(inner),
+                )
                 Tab.CALENDAR -> Box(Modifier.consumeWindowInsets(inner)) {
                     CalendarScreen(
                         service, PaddingValues(bottom = inner.calculateBottomPadding()),
@@ -268,9 +305,13 @@ private fun Tabs(
 @Composable
 private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?, closeScreen: (Int) -> Unit) {
     val sheet = nav.sheet ?: return
+    if (sheet.kind == Sheet.Kind.GROUP_NEW || sheet.kind == Sheet.Kind.GROUP_EDIT || sheet.kind == Sheet.Kind.GROUP_ADD) {
+        GroupSheets(sheet, vm, nav, list)
+        return
+    }
     // Снимок на момент открытия: пока лист уезжает, напоминание уже может стать другим или исчезнуть.
     var shown by remember(sheet) { mutableStateOf<ReminderItem?>(null) }
-    val item = shown ?: list?.find(sheet.reminderId)?.also { shown = it }
+    val item = shown ?: list?.find(sheet.targetId)?.also { shown = it }
     if (item == null) {
         if (list != null) LaunchedEffect(sheet) { delay(2_000); nav.dismiss(sheet) }
         return
@@ -291,9 +332,29 @@ private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, l
             onSnooze = { nav.sheet = Sheet(Sheet.Kind.SNOOZE, item.id) },
             onSkip = { vm.complete(item.id, item.occurrence, skipped = true) },
             onRestore = { item.restore?.let(vm::restore) },
+            onMove = { nav.sheet = Sheet(Sheet.Kind.MOVE, item.id) },
             onEdit = { nav.dismiss(sheet); nav.openEditor(item.id) },
             onDelete = { vm.delete(item.id) },
         )
+        Sheet.Kind.MOVE -> MoveSheet(
+            item, list?.folders.orEmpty(), { nav.dismiss(sheet) }, vm::saveFolder, { vm.moveToFolder(listOf(item.id), it) },
+        )
+        Sheet.Kind.GROUP_NEW, Sheet.Kind.GROUP_EDIT, Sheet.Kind.GROUP_ADD -> Unit // выше, в GroupSheets
+    }
+}
+
+@Composable
+private fun GroupSheets(sheet: Sheet, vm: AppViewModel, nav: Navigator, list: ReminderListState?) {
+    val state = list ?: return
+    var shown by remember(sheet) { mutableStateOf<Folder?>(null) }
+    val folder = shown ?: state.folder(sheet.targetId)?.also { shown = it }
+    val dismiss = { nav.dismiss(sheet) }
+    when {
+        // Из созданной группы сразу видно, как её наполнить.
+        sheet.kind == Sheet.Kind.GROUP_NEW -> GroupEditSheet(null, state.folders, dismiss, vm::saveFolder, nav::openGroup)
+        folder == null -> LaunchedEffect(sheet) { nav.dismiss(sheet) }
+        sheet.kind == Sheet.Kind.GROUP_EDIT -> GroupEditSheet(folder, state.folders, dismiss, vm::saveFolder, {})
+        else -> AddExistingSheet(folder, state, dismiss) { vm.moveToFolder(it, folder) }
     }
 }
 
@@ -319,6 +380,7 @@ private fun AppSnackbar(vm: AppViewModel, modifier: Modifier) {
 @Composable
 private fun messageText(message: AppMessage): String = when (message) {
     is AppMessage.Text -> message.text
+    is AppMessage.Moved -> if (message.folder == null) stringResource(Res.string.message_moved_out) else stringResource(Res.string.message_moved, message.folder)
     is AppMessage.Snoozed -> snoozedText(message.until, message.today)
     AppMessage.Gone -> stringResource(Res.string.message_gone)
     AppMessage.AlreadyDone -> stringResource(Res.string.message_already_done)
@@ -332,12 +394,15 @@ private fun undoText(actions: List<UndoAction>): String {
     val done = actions.count { it is UndoAction.Closed && !it.completion.skipped }
     val skipped = actions.count { it is UndoAction.Closed && it.completion.skipped }
     val deleted = actions.count { it is UndoAction.Deleted }
+    val folders = actions.count { it is UndoAction.FolderDeleted }
     return when (actions.size) {
         deleted -> oneOrMany(deleted, Res.string.message_deleted, Res.string.message_deleted_many)
+        folders -> oneOrMany(folders, Res.string.message_folder_deleted, Res.string.message_folder_deleted_many)
         done -> oneOrMany(done, Res.string.message_done, Res.string.message_done_many)
         skipped -> oneOrMany(skipped, Res.string.message_skipped, Res.string.message_skipped_many)
         else -> listOfNotNull(
             if (deleted > 0) stringResource(Res.string.message_deleted_many, deleted) else null,
+            if (folders > 0) stringResource(Res.string.message_folder_deleted_many, folders) else null,
             if (done > 0) stringResource(Res.string.message_done_many, done) else null,
             if (skipped > 0) stringResource(Res.string.message_skipped_short, skipped) else null,
         ).joinToString(", ").lowercase().replaceFirstChar { it.uppercaseChar() }

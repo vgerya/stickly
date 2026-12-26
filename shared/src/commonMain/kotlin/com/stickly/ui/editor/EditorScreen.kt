@@ -43,8 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.engine.ReminderService
+import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Completion
 import com.stickly.core.model.DeletedReminder
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
 import com.stickly.res.Res
 import com.stickly.res.action_done
@@ -105,6 +107,8 @@ fun EditorScreen(
     onSnooze: (Long) -> Unit,
     onCompleted: (Completion) -> Unit,
     onDeleted: (DeletedReminder) -> Unit,
+    onCreateFolder: suspend (Folder) -> SaveFolderResult?,
+    initialFolderId: Long? = null,
 ) {
     val now by rememberNow(service)
     val zone = service.timeZone()
@@ -124,6 +128,17 @@ fun EditorScreen(
                 draft = baseline
             }
         }
+    }
+    // Новое из экрана группы или виджета: сразу в этой группе и её цвета. Группы уже нет — обычный редактор.
+    val folders by service.folders.collectAsState(null)
+    var folderApplied by rememberSaveable(reminderId) { mutableStateOf(!isNew || initialFolderId == null) }
+    LaunchedEffect(folders) {
+        val known = folders ?: return@LaunchedEffect
+        if (folderApplied) return@LaunchedEffect
+        folderApplied = true
+        val folder = known.firstOrNull { it.id == initialFolderId } ?: return@LaunchedEffect
+        baseline = baseline?.withFolder(folder)
+        draft = draft?.withFolder(folder)
     }
     // Пока редактор открыт, «Выполнено» могли нажать в шторке, поэтому следим за текущим состоянием.
     val reminders by service.reminders.collectAsState(null)
@@ -208,6 +223,8 @@ fun EditorScreen(
                 if (isNew) QuickTimes(form, now.toLocalDateTime(zone)) { update(form.withQuick(it, service.now(), zone)) }
                 WhenIsland(form, baseline ?: form, stored, isNew, now, zone, expanded, toggle, update)
                 RepeatIsland(form, now.toLocalDateTime(zone).date, expanded, toggle, update)
+                // Группа создаётся, пока экран живёт дальше, поэтому выбор применяем к текущему черновику, а не к прежнему.
+                FolderIsland(form, folders.orEmpty(), expanded, toggle, { folder -> draft = draft?.withFolder(folder) }, onCreateFolder)
                 NotesIsland(form, update)
                 val records = history?.filter { it.reminderId == reminderId }.orEmpty()
                 if (records.isNotEmpty()) HistoryIsland(records, form.allDay, now.toLocalDateTime(zone).date, expanded, toggle, vm::restore)

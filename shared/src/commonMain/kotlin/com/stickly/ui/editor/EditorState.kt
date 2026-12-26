@@ -1,6 +1,7 @@
 package com.stickly.ui.editor
 
 import com.stickly.core.engine.ReminderEngine
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Recurrence
@@ -70,11 +71,23 @@ data class EditorState(
     /** null — пользователь ещё не выбирал, действует [untilDate] по умолчанию. */
     val until: LocalDate? = null,
     val count: Int = DEFAULT_COUNT,
+    /** null — «Без группы». */
+    val folderId: Long? = null,
+    /** Цвет выбран руками (или был у сохранённого): группа его уже не меняет. */
+    val colorChosen: Boolean = false,
 ) {
     val canSave: Boolean get() = title.isNotBlank()
 
     fun withTitle(text: String) = copy(title = text.replace('\n', ' ').limited(MAX_TITLE))
     fun withNotes(text: String) = copy(notes = text.limited(MAX_NOTES))
+    fun withColor(value: ReminderColor) = copy(color = value, colorChosen = true)
+
+    /** Пока цвет не выбирали, он следует за группой. */
+    fun withFolder(folder: Folder?) = copy(
+        folderId = folder?.id,
+        color = if (colorChosen) color else folder?.color ?: ReminderColor.CORAL,
+    )
+
     fun withTime(value: LocalTime) = if (value == time) this else copy(time = value, quick = null)
 
     fun withDate(value: LocalDate) = if (value == date) this else moveTo(value).copy(quick = null)
@@ -193,6 +206,7 @@ data class EditorState(
             next = original?.next,
             snoozedUntil = original?.snoozedUntil,
             createdAt = original?.createdAt ?: now,
+            folderId = folderId,
         )
     }
 
@@ -208,6 +222,7 @@ data class EditorState(
         title, notes, color.name, date.toString(), time.toString(), allDay.toString(), leadMinutes.toString(),
         quick?.name.orEmpty(), repeat.name, interval.toString(), weekDays.joinToString(",") { it.name }, monthly.name,
         dates.joinToString(","), end.name, until?.toString().orEmpty(), count.toString(),
+        folderId?.toString().orEmpty(), colorChosen.toString(),
     )
 
     companion object {
@@ -239,6 +254,7 @@ data class EditorState(
             val base = EditorState(
                 title = reminder.title, notes = reminder.notes, color = reminder.color,
                 date = start, time = reminder.time, allDay = reminder.allDay, leadMinutes = reminder.leadMinutes,
+                folderId = reminder.folderId, colorChosen = true,
             )
             return when (val r = reminder.recurrence) {
                 null -> base
@@ -275,6 +291,8 @@ data class EditorState(
                 weekDays = parts[10].split(',').map(DayOfWeek::valueOf).toSet(), monthly = MonthlyChoice.valueOf(parts[11]),
                 dates = parts[12].split(',').map { LocalDate.parse(it) }.toSet(), end = EndKind.valueOf(parts[13]),
                 until = parts[14].ifEmpty { null }?.let { LocalDate.parse(it) }, count = parts[15].toInt(),
+                // Последних двух частей нет в черновике версии 1.0.
+                folderId = parts.getOrNull(16)?.toLongOrNull(), colorChosen = parts.getOrNull(17)?.toBoolean() ?: true,
             )
         } catch (_: IllegalArgumentException) { null } catch (_: IndexOutOfBoundsException) { null }
     }

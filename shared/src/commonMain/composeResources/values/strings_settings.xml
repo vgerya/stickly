@@ -18,6 +18,10 @@
     <string name="issue_battery_bad">Ограничена: система может задержать напоминания</string>
     <string name="issue_battery_fix">Снять ограничение</string>
 
+    <string name="settings_widget">Главный экран</string>
+    <string name="settings_widget_add">Добавить виджет</string>
+    <string name="settings_widget_text">Висящие и ближайшие напоминания прямо на главном экране</string>
+
     <string name="settings_how">Как это работает</string>
     <string name="settings_how_text">Напоминание висит в шторке, пока вы не нажмёте «Выполнено» или «Отложить». Если смахнуть — вернётся. После перезагрузки телефона — тоже.</string>
     <string name="settings_how_limits">Android снимает напоминания из шторки в двух случаях: если принудительно остановить Stickly или запретить ему уведомления в настройках телефона. Они вернутся, когда вы снова откроете приложение, а уведомления будут разрешены.</string>

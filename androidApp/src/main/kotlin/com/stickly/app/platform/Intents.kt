@@ -72,14 +72,14 @@ object Intents {
                 null -> action = Intent.ACTION_MAIN
                 is DeepLink.Open -> setAction(OPEN).setData(uri(link.reminderId))
                 is DeepLink.Snooze -> setAction(SNOOZE).setData(uri(link.reminderId))
-                DeepLink.New -> action = NEW
+                is DeepLink.New -> action = NEW
             }
         }
 
     fun deepLink(intent: Intent?): DeepLink? = when (intent?.action) {
         OPEN -> reminderId(intent)?.let(DeepLink::Open)
         SNOOZE -> reminderId(intent)?.let(DeepLink::Snooze)
-        NEW -> DeepLink.New
+        NEW -> DeepLink.New()
         else -> null
     }
 }

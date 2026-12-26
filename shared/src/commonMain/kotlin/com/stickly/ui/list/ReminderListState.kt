@@ -1,8 +1,10 @@
 package com.stickly.ui.list
 
 import androidx.compose.runtime.Immutable
+import com.stickly.core.engine.FolderOverview
 import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.Completion
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
@@ -39,6 +41,23 @@ data class ReminderItem(
     val missed: Int = 0,
     /** Запись, которую откатит «Вернуть». */
     val restore: Completion? = null,
+    val folderId: Long? = null,
+    val folderName: String? = null,
+)
+
+/** Карточка группы: что висит, что ближайшее и сколько всего. */
+@Immutable
+data class GroupItem(
+    /** null — «Без группы». */
+    val folder: Folder?,
+    val pinned: Int,
+    val active: Int,
+    val done: Int,
+    /** Ближайшее из ещё не висящих и момент, когда оно повиснет. */
+    val nextTitle: String?,
+    val nextAt: LocalDateTime?,
+    /** Остальные активные, кроме ближайшего: сначала висящие, потом по времени. */
+    val others: List<String>,
 )
 
 enum class ListSectionKind { TODAY, TOMORROW, THIS_WEEK, LATER }
@@ -52,16 +71,28 @@ data class ReminderListState(
     val pinned: List<ReminderItem>,
     val sections: List<ListSection>,
     val done: List<ReminderItem>,
+    val groups: List<GroupItem> = emptyList(),
+    /** Все группы, в том числе пустые, по position. */
+    val folders: List<Folder> = emptyList(),
 ) {
     val all: List<ReminderItem> = pinned + sections.flatMap { it.items } + done
 
     fun find(id: Long): ReminderItem? = all.firstOrNull { it.id == id }
 
-    /** Поиск по названию и заметке без учёта регистра; «ё» и «е» равнозначны. */
+    fun folder(id: Long?): Folder? = folders.firstOrNull { it.id == id }
+
+    /** Те же секции, но только одной группы; null — «Без группы». */
+    fun inFolder(id: Long?): ReminderListState = copy(
+        pinned = pinned.filter { it.folderId == id },
+        sections = sections.mapNotNull { s -> s.items.filter { it.folderId == id }.takeIf { it.isNotEmpty() }?.let { s.copy(items = it) } },
+        done = done.filter { it.folderId == id },
+    )
+
+    /** Поиск по названию, заметке и группе без учёта регистра; «ё» и «е» равнозначны. */
     fun search(query: String): List<ReminderItem> {
         val needle = query.trim().normalized()
         return if (needle.isEmpty()) all
-        else all.filter { needle in it.title.normalized() || needle in it.notes.normalized() }
+        else all.filter { needle in it.title.normalized() || needle in it.notes.normalized() || needle in it.folderName.orEmpty().normalized() }
     }
 
     private fun String.normalized() = lowercase().replace('ё', 'е')
@@ -75,10 +106,13 @@ fun latestCompletions(history: List<Completion>): Map<Long, Completion> =
     history.groupBy { it.reminderId }.mapValues { (_, list) -> list.maxWith(CompletionOrder) }
 
 /** Раскладывает напоминания по секциям экрана на момент [now]. */
-fun reminderListState(reminders: List<Reminder>, history: List<Completion>, now: Instant, zone: TimeZone): ReminderListState {
+fun reminderListState(
+    reminders: List<Reminder>, history: List<Completion>, folders: List<Folder>, now: Instant, zone: TimeZone,
+): ReminderListState {
+    val folderById = folders.associateBy { it.id }
     val today = now.toLocalDateTime(zone).date
     val lastCompletion = latestCompletions(history)
-    val items = reminders.map { it.toItem(lastCompletion[it.id], now, zone) }
+    val items = reminders.map { it.toItem(lastCompletion[it.id], folderById[it.folderId], now, zone) }
     val byState = items.groupBy {
         when (it.state) {
             ReminderCardState.PINNED, ReminderCardState.OVERDUE -> 0
@@ -88,11 +122,21 @@ fun reminderListState(reminders: List<Reminder>, history: List<Completion>, now:
     }
     val order = compareBy<ReminderItem>({ it.at }, { it.id })
     val upcoming = byState[1].orEmpty().sortedWith(order).groupBy { sectionOf(it.at.date, today) }
+    val pinned = byState[0].orEmpty().sortedWith(order)
+    val activeByFolder = (pinned + byState[1].orEmpty().sortedWith(order)).groupBy { it.folderId }
     return ReminderListState(
         today = today,
-        pinned = byState[0].orEmpty().sortedWith(order),
+        pinned = pinned,
         sections = ListSectionKind.entries.mapNotNull { kind -> upcoming[kind]?.let { ListSection(kind, it) } },
         done = byState[2].orEmpty().sortedWith(order.reversed()),
+        groups = FolderOverview.summaries(folders, reminders, now, zone).map { s ->
+            GroupItem(
+                folder = s.folder, pinned = s.pinned, active = s.active, done = s.done,
+                nextTitle = s.next?.title, nextAt = s.nextAt?.toLocalDateTime(zone),
+                others = activeByFolder[s.folder?.id].orEmpty().filter { it.id != s.next?.id }.map { it.title },
+            )
+        },
+        folders = folders,
     )
 }
 
@@ -110,7 +154,7 @@ private fun sectionOf(date: LocalDate, today: LocalDate): ListSectionKind = when
     else -> ListSectionKind.LATER
 }
 
-private fun Reminder.toItem(last: Completion?, now: Instant, zone: TimeZone): ReminderItem {
+private fun Reminder.toItem(last: Completion?, folder: Folder?, now: Instant, zone: TimeZone): ReminderItem {
     val current = next
     // Та же функция, что и у шторки: показываем последнее наступившее повторение и сколько пропущено до него.
     val pinned = ReminderEngine.pinned(this, now, zone)
@@ -133,5 +177,6 @@ private fun Reminder.toItem(last: Completion?, now: Instant, zone: TimeZone): Re
         recurrence = recurrence, startDate = startDate, occurrence = current,
         missed = pinned?.missed ?: 0,
         restore = last.takeIf { current == null },
+        folderId = folder?.id, folderName = folder?.name,
     )
 }

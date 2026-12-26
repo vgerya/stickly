@@ -1,5 +1,6 @@
 package com.stickly.ui.editor
 
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Recurrence
@@ -166,11 +167,34 @@ class EditorStateTest {
 
     @Test fun draftSurvivesEncoding() {
         val s = on("2026-12-29").withTitle("а, б;|\"").withNotes("1\n2").withRepeat(RepeatKind.DATES).toggleDate(d("2027-01-05"))
-            .copy(quick = QuickTime.NOW, end = EndKind.UNTIL, until = d("2027-02-01"), color = ReminderColor.MINT, allDay = true, leadMinutes = 60, count = 3, interval = 4)
+            .copy(quick = QuickTime.NOW, end = EndKind.UNTIL, until = d("2027-02-01"), color = ReminderColor.MINT, allDay = true, leadMinutes = 60, count = 3, interval = 4, folderId = 9, colorChosen = true)
         assertEquals(s, EditorState.decode(s.encode()))
         assertEquals(new(), EditorState.decode(new().encode()))
         assertNull(EditorState.decode(listOf("мусор")))
         assertNull(EditorState.decode(s.encode().toMutableList().also { it[3] = "вчера" }))
+    }
+
+    @Test fun colorFollowsFolderUntilChosen() {
+        val home = Folder(5, "Дом", ReminderColor.MINT)
+        val work = Folder(6, "Работа", ReminderColor.SKY)
+        val s = new().withFolder(home)
+        assertEquals(ReminderColor.MINT, s.color)
+        assertEquals(ReminderColor.SKY, s.withFolder(work).color)
+        assertEquals(ReminderColor.CORAL, s.withFolder(null).color)
+        val chosen = new().withColor(ReminderColor.AMBER).withFolder(home)
+        assertEquals(ReminderColor.AMBER, chosen.color)
+        assertEquals(5L, chosen.toReminder(null, now).folderId)
+        // У сохранённого напоминания цвет уже чей-то выбор.
+        val saved = s.withTitle("т").toReminder(null, now)
+        assertEquals(ReminderColor.MINT, EditorState.from(saved).withFolder(work).color)
+    }
+
+    @Test fun draftFromVersion10StillOpens() {
+        val s = on("2026-12-29").withTitle("Старый").withRepeat(RepeatKind.WEEKLY).copy(color = ReminderColor.LIME)
+        val old = EditorState.decode(s.encode().take(16))!!
+        assertEquals("Старый", old.title)
+        assertNull(old.folderId)
+        assertEquals(ReminderColor.LIME, old.withFolder(Folder(5, "Дом", ReminderColor.MINT)).color)
     }
 
     @Test fun previewShowsFirstOccurrence() {

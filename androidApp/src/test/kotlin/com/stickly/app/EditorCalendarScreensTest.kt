@@ -134,8 +134,9 @@ class EditorCalendarScreensTest {
     )
 
     @Composable
-    private fun Editor(id: Long? = null, date: LocalDate? = null) = EditorScreen(
+    private fun Editor(id: Long? = null, date: LocalDate? = null, folder: Long? = null) = EditorScreen(
         service, id, date, { closed++ }, { messages += it }, { opened += "snooze $it" }, { completed += it }, { deleted += it },
+        service::saveFolder, folder,
     )
 
     @Composable

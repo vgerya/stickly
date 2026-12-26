@@ -485,7 +485,7 @@ class ListScreensTest {
     }
 
     @Test fun snoozeFromNotificationKeepsDraft() {
-        start(); link = DeepLink.New
+        start(); link = DeepLink.New()
         await("Сохранить")
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Черновик")
         link = DeepLink.Snooze(2)

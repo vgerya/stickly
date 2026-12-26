@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +24,9 @@ import com.stickly.res.settings_how_text
 import com.stickly.res.settings_reliability
 import com.stickly.res.settings_title
 import com.stickly.res.settings_version
+import com.stickly.res.settings_widget
+import com.stickly.res.settings_widget_add
+import com.stickly.res.settings_widget_text
 import com.stickly.ui.ReliabilityIssue
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
@@ -34,7 +38,7 @@ import com.stickly.ui.theme.SticklySpacing
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (ReliabilityIssue) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (ReliabilityIssue) -> Unit, onBack: () -> Unit, onAddWidget: (() -> Unit)? = null) {
     LargeTitleScaffold(stringResource(Res.string.settings_title), onBack = onBack) { inner ->
         Column(
             Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())
@@ -51,6 +55,15 @@ fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (Rel
                         value = if (broken) stringResource(Res.string.settings_fix) else null,
                         supportingText = stringResource(if (broken) texts.bad else texts.ok),
                         onClick = if (broken) ({ onFix(issue) }) else null,
+                    )
+                }
+            }
+            if (onAddWidget != null) {
+                SectionHeader(stringResource(Res.string.settings_widget))
+                Island {
+                    SettingRow(
+                        stringResource(Res.string.settings_widget_add), icon = Icons.Rounded.Widgets,
+                        supportingText = stringResource(Res.string.settings_widget_text), onClick = onAddWidget,
                     )
                 }
             }
