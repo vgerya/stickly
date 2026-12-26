@@ -30,7 +30,7 @@ class AndroidPlatformBridge(
         get() = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
 
     override val canAddWidget: Boolean get() = HomeWidgets.canPin(context)
-    override fun addWidget(folderId: Long?) = HomeWidgets.pin(context, folderId, null)
+    override fun addWidget(folderId: Long?) = (context.applicationContext as SticklyApplication).addWidget(folderId)
 
     override fun reliabilityIssues(): List<ReliabilityIssue> = buildList {
         if (!notifications.canPost()) add(ReliabilityIssue.NOTIFICATIONS_DISABLED)

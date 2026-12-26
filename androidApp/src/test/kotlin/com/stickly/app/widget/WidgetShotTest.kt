@@ -148,6 +148,9 @@ class WidgetShotTest {
                 listOf(widget(rest, 350, 190, dark, offer)),
             ),
         )
+        sheet("build/shots/widget_pin_preview.png", false, 380, listOf(listOf(draw(
+            WidgetRenderer(context, NOW.toInstant(UTC), UTC).preview(content(usual, 1))!!, 350, 196, false,
+        )), listOf(draw(RemoteViews(context.packageName, R.layout.widget_preview), 350, 196, true))))
         val light = listOf(widget(content(usual), 350, 330, false), widget(content(usual), 350, 330, true))
         sheet("../docs/screenshots/widget.png", false, 742, listOf(light))
         val preview = draw(RemoteViews(context.packageName, R.layout.widget_preview), 350, 196, false)
