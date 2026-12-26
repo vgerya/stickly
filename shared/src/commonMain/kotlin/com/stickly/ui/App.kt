@@ -108,7 +108,7 @@ interface PlatformBridge {
 
     /** Лаунчер умеет закреплять виджет по просьбе приложения. */
     val canAddWidget: Boolean get() = false
-    fun addWidget() {}
+    fun addWidget(folderId: Long? = null) {}
 }
 enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BATTERY_RESTRICTED }
 

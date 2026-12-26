@@ -101,8 +101,8 @@ class WidgetShotTest {
         }
     }
 
-    private fun widget(c: WidgetContent, w: Int, h: Int, dark: Boolean) = draw(
-        WidgetRenderer(context, NOW.toInstant(UTC), UTC).render(1, c, WidgetForm.of(w.toFloat(), h.toFloat())), w, h, dark,
+    private fun widget(c: WidgetContent, w: Int, h: Int, dark: Boolean, offers: List<UndoOffer> = emptyList()) = draw(
+        WidgetRenderer(context, NOW.toInstant(UTC), UTC, offers).render(1, c, WidgetForm.of(w.toFloat(), h.toFloat())), w, h, dark,
     )
 
     /** Раскладывает снимки на «обоях». */
@@ -138,6 +138,16 @@ class WidgetShotTest {
                 )
             }
         }
+        val offer = listOf(UndoOffer(content(usual).pinned.first(), NOW.toInstant(UTC)))
+        val rest = content(usual.filter { it.id != offer.single().item.reminder.id })
+        for (dark in listOf(false, true)) sheet(
+            "build/shots/widget_undo_${if (dark) "dark" else "light"}.png", dark, 380,
+            listOf(
+                listOf(widget(rest, 160, 70, dark, offer), widget(rest, 160, 190, dark, offer)),
+                listOf(widget(rest, 350, 70, dark, offer)),
+                listOf(widget(rest, 350, 190, dark, offer)),
+            ),
+        )
         val light = listOf(widget(content(usual), 350, 330, false), widget(content(usual), 350, 330, true))
         sheet("../docs/screenshots/widget.png", false, 742, listOf(light))
         val preview = draw(RemoteViews(context.packageName, R.layout.widget_preview), 350, 196, false)

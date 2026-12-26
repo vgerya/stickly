@@ -67,6 +67,8 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
         </receiver>
 
+        <receiver android:name=".widget.WidgetPinnedReceiver" android:exported="false" />
+
         <!-- Все приёмники закрыты для других приложений; система доставляет им и так. -->
         <receiver
             android:name=".receiver.AlarmReceiver"

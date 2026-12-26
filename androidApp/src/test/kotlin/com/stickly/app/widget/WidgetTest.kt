@@ -40,8 +40,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -80,7 +83,7 @@ class WidgetTest {
     private fun shown(id: Int, form: WidgetForm = WidgetForm.LIST): View = runBlocking {
         val content = widgetContent(app.repository.getAll(), app.repository.getFolders(), WidgetChoices(app)[id], now, UTC)
         val host = AppWidgetHostView(app)
-        host.addView(WidgetRenderer(app, now, UTC).render(id, content, form).apply(app, host))
+        host.addView(WidgetRenderer(app, now, UTC, app.offers.current(app.repository.getAll(), now)).render(id, content, form).apply(app, host))
         host.measure(MeasureSpec.makeMeasureSpec(1000, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(6000, MeasureSpec.EXACTLY))
         host.layout(0, 0, 1000, 6000)
         host
@@ -181,10 +184,10 @@ class WidgetTest {
 
         val done = row(1).findViewById<View>(R.id.widget_done).tap()
         assertNull(click(done))
-        deliver(shadowOf(app).broadcastIntents.last { it.action == Intents.DONE })
+        deliver(shadowOf(app).broadcastIntents.last { it.action == Intents.WIDGET_DONE })
         assertNull(app.stored(1)!!.next)
         assertNotNull(app.stored(2)!!.next)
-        assertEquals(listOf("Напоминание 2", "Напоминание 3"), shown(id).titles())
+        assertEquals(listOf("Напоминание 2", "Напоминание 3"), shown(id).titles() - "Напоминание 1")
     }
 
     @Test fun `двойная галочка закрывает только показанное, даже если накопились пропущенные`() {
@@ -194,9 +197,110 @@ class WidgetTest {
         val done = shown(id).rows()[0].findViewById<View>(R.id.widget_done).tap()
         repeat(2) {
             click(done)
-            deliver(shadowOf(app).broadcastIntents.last { it.action == Intents.DONE && it.component != null })
+            deliver(shadowOf(app).broadcastIntents.last { it.action == Intents.WIDGET_DONE && it.component != null })
         }
         assertEquals(LocalDateTime(2026, 3, 13, 12, 0), app.stored(1)!!.next)
+    }
+
+    private fun View.undo(): View? = findViewById(R.id.widget_undo)
+
+    /** Галочка первой строки до конца, как из лаунчера. */
+    private fun complete(id: Int) {
+        click(shown(id).rows()[0].findViewById<View>(R.id.widget_done).tap())
+        deliver(shadowOf(app).broadcastIntents.last { it.action == Intents.WIDGET_DONE && it.component != null })
+    }
+    private fun undoTap(id: Int): Intent = shown(id).rows().firstNotNullOf { it.undo() }.tap()
+    private fun undo(tap: Intent) {
+        assertNull(click(tap))
+        deliver(shadowOf(app).broadcastIntents.last { it.action == Intents.WIDGET_UNDO && it.component != null })
+    }
+
+    @Test fun `после галочки на том же месте предложение отменить, через 10 секунд оно исчезает`() {
+        val id = place()
+        put(reminder(1), reminder(2), reminder(3))
+        complete(id) // верхнее — третье
+        val rows = shown(id).rows()
+        assertNotNull(rows[0].undo())
+        assertEquals(listOf("Напоминание 3", "Напоминание 2", "Напоминание 1"), shown(id).titles())
+        assertEquals("Висят: 2", shown(id).text(R.id.widget_heading))
+        assertNotNull(shown(id, WidgetForm.LIST_NARROW).rows()[0].undo())
+
+        assertEquals((now + 10.seconds).toEpochMilliseconds() + 1, wakes().single().triggerAtMs)
+        app.clock.now += 10.seconds
+        runBlocking { app.graph.service.resync() }
+        assertEquals(listOf("Напоминание 2", "Напоминание 1"), shown(id).titles())
+        assertEquals(LocalDateTime(2026, 3, 11, 0, 0).toInstant(UTC).toEpochMilliseconds() + 1, wakes().single().triggerAtMs)
+    }
+
+    @Test fun `отмена возвращает напоминание с накопившимся в шторку без звука, повтор безвреден`() {
+        app.clock.now += 2.days
+        val id = place()
+        put(daily(1))
+        val before = app.stored(1)
+        val shade = app.getSystemService(NotificationManager::class.java)
+        complete(id)
+        assertTrue(shade.activeNotifications.isEmpty())
+        app.clock.now += 3.seconds
+        val tap = undoTap(id)
+        repeat(2) { undo(tap) }
+        assertEquals(before, app.stored(1))
+        assertTrue(runBlocking { app.graph.service.history.first() }.isEmpty())
+        assertEquals(android.app.Notification.GROUP_ALERT_SUMMARY, shade.activeNotifications.single().notification.groupAlertBehavior)
+        assertTrue(shown(id).rows().none { it.undo() != null })
+    }
+
+    @Test fun `второй удар по месту галочки не отменяет выполнение`() {
+        val id = place()
+        put(reminder(1))
+        complete(id)
+        app.clock.now += 200.milliseconds
+        undo(undoTap(id))
+        assertNull(app.stored(1)!!.next)
+        assertNotNull(shown(id).rows()[0].undo())
+    }
+
+    @Test fun `процесс убит — строка исчезает при обновлении, а нажатая раньше отмена всё равно работает`() {
+        val id = place()
+        put(reminder(1))
+        complete(id)
+        app.clock.now += 5.seconds
+        val tap = undoTap(id)
+        app.offers.remove(1) // память процесса пропала
+        assertTrue(shown(id).findViewById<ListView>(R.id.widget_list).visibility == View.GONE)
+        undo(tap)
+        assertEquals(NOON, app.stored(1)!!.next)
+    }
+
+    @Test fun `удалённое и уже возвращённое отменить не предлагают`() {
+        val id = place()
+        put(reminder(1), reminder(2))
+        complete(id)
+        runBlocking { app.graph.service.undo(app.graph.service.history.first().single()) }
+        assertTrue(shown(id).rows().none { it.undo() != null })
+        complete(id)
+        runBlocking { app.graph.service.delete(2) }
+        assertTrue(shown(id).rows().none { it.undo() != null })
+    }
+
+    @Test fun `одна строка тоже предлагает отменить`() {
+        val id = place()
+        put(reminder(1))
+        complete(id)
+        val view = shown(id, WidgetForm.SINGLE)
+        assertEquals("Напоминание 1", view.text(R.id.widget_title))
+        assertEquals("Выполнено", view.text(R.id.widget_time))
+        assertEquals("Отменить выполнение: Напоминание 1", view.findViewById<View>(R.id.widget_done).contentDescription)
+    }
+
+    @Test fun `все размеры разом получает только лаунчер, который хранит строки сам`() {
+        assertEquals(listOf(false, false, false, true, true, true), listOf(26, 30, 31, 32, 33, 36).map(::launcherPicksForm))
+    }
+
+    @Test fun `до Android 12L строки подбираются под размер`() {
+        assertEquals(WidgetForm.LIST_NARROW, WidgetForm.of(160f, 190f))
+        assertEquals(WidgetForm.LIST, WidgetForm.of(350f, 190f))
+        assertEquals(WidgetForm.SINGLE_NARROW, WidgetForm.of(160f, 70f))
+        assertEquals(WidgetForm.SINGLE, WidgetForm.of(350f, 70f))
     }
 
     @Test fun `шаблон строк изменяемый, но с явным закрытым компонентом`() {

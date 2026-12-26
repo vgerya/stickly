@@ -7,6 +7,7 @@ import com.stickly.app.platform.AndroidReminderPlatform
 import com.stickly.app.platform.NotificationActions
 import com.stickly.app.platform.WakeScheduler
 import com.stickly.app.widget.HomeWidgets
+import com.stickly.app.widget.UndoOffers
 import com.stickly.core.data.ReminderRepository
 import com.stickly.core.data.createReminderRepository
 import com.stickly.core.engine.ReminderService
@@ -21,8 +22,9 @@ import kotlinx.coroutines.launch
 class AppGraph(
     val service: ReminderService,
     platform: AndroidReminderPlatform,
+    offers: UndoOffers = UndoOffers(),
 ) {
-    val actions = NotificationActions(service, platform::markDismissed)
+    val actions = NotificationActions(service, offers, platform::markDismissed)
 }
 
 /**
@@ -36,8 +38,9 @@ open class SticklyApplication : Application() {
 
     protected open fun createGraph(): AppGraph {
         val repository = createRepository(this)
-        val platform = AndroidReminderPlatform(this, widgets = HomeWidgets(this, repository::getFolders))
-        return AppGraph(ReminderService(repository, platform), platform)
+        val offers = UndoOffers()
+        val platform = AndroidReminderPlatform(this, widgets = HomeWidgets(this, offers, repository::getFolders))
+        return AppGraph(ReminderService(repository, platform), platform, offers)
     }
 
     /** Точка подключения хранилища. */
