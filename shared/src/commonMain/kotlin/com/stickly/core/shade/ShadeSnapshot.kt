@@ -9,6 +9,10 @@ import kotlinx.datetime.TimeZone
 /** Напоминание, которое сейчас должно висеть, и что у него показать. */
 data class PinnedItem(val reminder: Reminder, val state: PinnedState)
 
+/** Порядок висящих: закрепившиеся последними — первыми. Общий для шторки и виджета. */
+val FreshestFirst: Comparator<PinnedItem> =
+    compareByDescending<PinnedItem> { it.state.pinnedAt }.thenByDescending { it.reminder.id }
+
 /** Что должно быть в шторке и когда проснуться в следующий раз. */
 data class ShadeSnapshot(
     val pinned: List<PinnedItem>,

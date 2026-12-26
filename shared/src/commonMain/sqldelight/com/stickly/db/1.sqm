@@ -1,0 +1,11 @@
+-- 1.0.0 → 1.1: группы. ALTER TABLE добавляет колонку последней — так же она стоит и в CREATE TABLE.
+CREATE TABLE folder (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,
+  position INTEGER NOT NULL
+);
+
+ALTER TABLE reminder ADD COLUMN folder_id INTEGER DEFAULT NULL REFERENCES folder(id) ON DELETE SET NULL;
+
+CREATE INDEX reminder_folder ON reminder(folder_id);

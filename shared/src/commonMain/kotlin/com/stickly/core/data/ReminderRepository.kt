@@ -1,7 +1,9 @@
 package com.stickly.core.data
 
 import com.stickly.core.model.Completion
+import com.stickly.core.model.DeletedFolder
 import com.stickly.core.model.DeletedReminder
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +21,10 @@ enum class StorageRecovery {
 
 private val NoRecovery = MutableStateFlow<StorageRecovery?>(null)
 
-/** Только хранение. Бизнес-правила — в [com.stickly.core.engine.ReminderEngine]. */
+/**
+ * Только хранение. Бизнес-правила — в [com.stickly.core.engine.ReminderEngine].
+ * Напоминание, записанное с folderId несуществующей группы, оказывается без группы.
+ */
 interface ReminderRepository {
     fun observeAll(): Flow<List<Reminder>>
     fun observeHistory(): Flow<List<Completion>>
@@ -45,6 +50,20 @@ interface ReminderRepository {
     suspend fun delete(id: Long): DeletedReminder?
     /** Вернуть удалённое с прежними id. Если напоминание с этим id уже есть, ничего не меняет и возвращает false. */
     suspend fun restoreDeleted(deleted: DeletedReminder): Boolean
+
+    fun observeFolders(): Flow<List<Folder>>
+    suspend fun getFolders(): List<Folder>
+    /** id == 0 — вставка в конец (position назначается), иначе запись под этим id. Возвращает id. */
+    suspend fun saveFolder(folder: Folder): Long
+    /** Удаляет группу; её напоминания остаются без группы. null — такой нет. */
+    suspend fun deleteFolder(id: Long): DeletedFolder?
+    /**
+     * Вернуть группу с прежним id и её напоминания — кроме удалённых и уже переложенных в другую группу.
+     * Если группа с этим id есть, ничего не меняет и возвращает false.
+     */
+    suspend fun restoreFolder(deleted: DeletedFolder): Boolean
+    /** Меняет только группу. null — «Без группы». false — группы [folderId] нет, ничего не изменилось. */
+    suspend fun moveToFolder(reminderIds: Collection<Long>, folderId: Long?): Boolean
 
     /** Не null — с базой случилась беда, о которой пользователь ещё не знает. Переживает перезапуск. */
     val recovery: StateFlow<StorageRecovery?> get() = NoRecovery.asStateFlow()

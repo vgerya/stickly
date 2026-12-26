@@ -4,7 +4,9 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.db.SqlDriver
 import com.stickly.core.model.Completion
+import com.stickly.core.model.DeletedFolder
 import com.stickly.core.model.DeletedReminder
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
 import com.stickly.db.SticklyDb
@@ -42,6 +44,7 @@ internal class SqlReminderRepository(
     private val guard: StorageGuard,
 ) : ReminderRepository {
     private val q = db.reminderQueries
+    private val folders = db.folderQueries
 
     override fun observeAll(): Flow<List<Reminder>> = q.selectAll(::toReminder).asFlow().mapToList(dispatcher).retryAfterRecovery()
 
@@ -110,6 +113,48 @@ internal class SqlReminderRepository(
         missing
     }
 
+    override fun observeFolders(): Flow<List<Folder>> =
+        folders.selectAll(::toFolder).asFlow().mapToList(dispatcher).retryAfterRecovery()
+
+    override suspend fun getFolders(): List<Folder> = read { folders.selectAll(::toFolder).executeAsList() }
+
+    override suspend fun saveFolder(folder: Folder): Long = transaction {
+        when {
+            folder.id == 0L -> {
+                insert(folder.copy(position = folders.nextPosition().executeAsOne().toInt()), null)
+                folders.lastInsertId().executeAsOne()
+            }
+            folders.exists(folder.id).executeAsOne() -> folder.id.also {
+                folders.updateFolder(name = folder.name, color = folder.color.name, position = folder.position.toLong(), id = it)
+            }
+            else -> folder.id.also { insert(folder, it) }
+        }
+    }
+
+    override suspend fun deleteFolder(id: Long): DeletedFolder? = transaction {
+        folders.selectById(id, ::toFolder).executeAsOneOrNull()?.let { folder ->
+            val ids = q.idsInFolder(id).executeAsList()
+            q.clearFolder(id) // явно, а не только через ON DELETE: так узнают и подписчики таблицы напоминаний
+            folders.deleteFolder(id)
+            DeletedFolder(folder, ids)
+        }
+    }
+
+    override suspend fun restoreFolder(deleted: DeletedFolder): Boolean = transaction {
+        val missing = !folders.exists(deleted.folder.id).executeAsOne()
+        if (missing) {
+            insert(deleted.folder, deleted.folder.id)
+            deleted.reminderIds.forEach { q.moveBack(folder = deleted.folder.id, id = it) }
+        }
+        missing
+    }
+
+    override suspend fun moveToFolder(reminderIds: Collection<Long>, folderId: Long?): Boolean = transaction {
+        val possible = folderId == null || folders.exists(folderId).executeAsOne()
+        if (possible) reminderIds.forEach { q.move(folder = folderId, id = it) }
+        possible
+    }
+
     override val recovery: StateFlow<StorageRecovery?> get() = guard.recovery
 
     override suspend fun acknowledgeRecovery() = withContext(dispatcher) { guard.acknowledge() }
@@ -148,7 +193,7 @@ internal class SqlReminderRepository(
             id, r.title, r.notes, r.color.name, r.startDate.toEpochDays(), r.time.toSecondOfDay().toLong(),
             r.allDay.toLong(), r.leadMinutes.toLong(), r.recurrence?.let(RecurrenceCodec::encode),
             r.next?.toLocalSeconds(), r.snoozedUntil?.toEpochMilliseconds(), r.heldThrough?.toLocalSeconds(),
-            r.createdAt.toEpochMilliseconds(),
+            r.createdAt.toEpochMilliseconds(), r.livingFolder(),
         )
     }
 
@@ -158,8 +203,16 @@ internal class SqlReminderRepository(
             time_of_day = r.time.toSecondOfDay().toLong(), all_day = r.allDay.toLong(),
             lead_minutes = r.leadMinutes.toLong(), recurrence = r.recurrence?.let(RecurrenceCodec::encode),
             next_at = r.next?.toLocalSeconds(), snoozed_until = r.snoozedUntil?.toEpochMilliseconds(),
-            held_through = r.heldThrough?.toLocalSeconds(), created_at = r.createdAt.toEpochMilliseconds(), id = r.id,
+            held_through = r.heldThrough?.toLocalSeconds(), created_at = r.createdAt.toEpochMilliseconds(),
+            folder_id = r.livingFolder(), id = r.id,
         )
+    }
+
+    /** Группу могли удалить, пока напоминание правили, ждало «Отменить» или висело в шторке. */
+    private fun Reminder.livingFolder(): Long? = folderId?.takeIf { folders.exists(it).executeAsOne() }
+
+    private fun insert(f: Folder, id: Long?) {
+        folders.insertFolder(id, f.name, f.color.name, f.position.toLong())
     }
 
     private fun insert(c: Completion, id: Long?) {
@@ -177,14 +230,19 @@ private fun LocalDateTime.toLocalSeconds(): Long = toInstant(TimeZone.UTC).epoch
 
 private fun localDateTime(seconds: Long): LocalDateTime = Instant.fromEpochSeconds(seconds).toLocalDateTime(TimeZone.UTC)
 
+private fun toColor(name: String) = ReminderColor.entries.firstOrNull { it.name == name } ?: ReminderColor.CORAL
+
+private fun toFolder(id: Long, name: String, color: String, position: Long) = Folder(id, name, toColor(color), position.toInt())
+
 private fun toReminder(
     id: Long, title: String, notes: String, color: String, startDate: Long, timeOfDay: Long, allDay: Long,
     leadMinutes: Long, recurrence: String?, nextAt: Long?, snoozedUntil: Long?, heldThrough: Long?, createdAt: Long,
+    folderId: Long?,
 ) = Reminder(
     id = id,
     title = title,
     notes = notes,
-    color = ReminderColor.entries.firstOrNull { it.name == color } ?: ReminderColor.CORAL,
+    color = toColor(color),
     startDate = LocalDate.fromEpochDays(startDate),
     time = LocalTime.fromSecondOfDay(timeOfDay.toInt()),
     allDay = allDay != 0L,
@@ -194,6 +252,7 @@ private fun toReminder(
     snoozedUntil = snoozedUntil?.let(Instant::fromEpochMilliseconds),
     heldThrough = heldThrough?.let(::localDateTime),
     createdAt = Instant.fromEpochMilliseconds(createdAt),
+    folderId = folderId,
 )
 
 private fun toCompletion(

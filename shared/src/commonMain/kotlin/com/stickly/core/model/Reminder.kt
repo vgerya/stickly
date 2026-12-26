@@ -36,6 +36,8 @@ data class Reminder(
      */
     val heldThrough: LocalDateTime? = null,
     val createdAt: Instant,
+    /** Группа ([Folder]); null — «Без группы». На расписание и шторку не влияет. */
+    val folderId: Long? = null,
 )
 
 /**
