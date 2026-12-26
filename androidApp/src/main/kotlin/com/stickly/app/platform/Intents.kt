@@ -10,6 +10,7 @@ import com.stickly.app.MainActivity
 import com.stickly.app.receiver.ActionReceiver
 import com.stickly.app.receiver.AlarmReceiver
 import com.stickly.app.widget.WidgetClickActivity
+import com.stickly.app.widget.WidgetPinnedReceiver
 import com.stickly.core.model.Reminder
 import com.stickly.ui.DeepLink
 import kotlinx.datetime.LocalDateTime
@@ -24,6 +25,7 @@ object Intents {
     /** Галочка виджета: то же «Выполнено», но с предложением отменить. */
     const val WIDGET_DONE = "com.stickly.app.action.WIDGET_DONE"
     const val WIDGET_UNDO = "com.stickly.app.action.WIDGET_UNDO"
+    const val WIDGET_PINNED = "com.stickly.app.action.WIDGET_PINNED"
     const val DISMISSED = "com.stickly.app.action.DISMISSED"
     const val WAKE = "com.stickly.app.action.WAKE"
     const val SAFETY = "com.stickly.app.action.SAFETY"
@@ -93,7 +95,7 @@ object Intents {
     fun deepLink(intent: Intent?): DeepLink? = when (intent?.action) {
         OPEN -> reminderId(intent)?.let(DeepLink::Open)
         SNOOZE -> reminderId(intent)?.let(DeepLink::Snooze)
-        NEW -> DeepLink.New(idOf(intent, "folder"))
+        NEW -> DeepLink.New(folderId(intent))
         else -> null
     }
 
@@ -108,6 +110,20 @@ object Intents {
         PendingIntent.FLAG_UPDATE_CURRENT or
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
     )
+
+    /**
+     * Лаунчер поставил виджет, который попросили из приложения. Изменяемый: id виджета впишет система.
+     * Группа — в data, чтобы ответы на две просьбы подряд не перепутались.
+     */
+    fun widgetPinned(context: Context, folderId: Long): PendingIntent = PendingIntent.getBroadcast(
+        context, 0,
+        Intent(context, WidgetPinnedReceiver::class.java).setAction(WIDGET_PINNED).setData(folderUri(folderId))
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+        PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
+    )
+
+    fun folderId(intent: Intent): Long? = idOf(intent, "folder")
 
     fun fillMain(): Intent = Intent(Intent.ACTION_MAIN)
     fun fillOpen(reminderId: Long): Intent = Intent(OPEN).setData(uri(reminderId))

@@ -3,7 +3,9 @@ package com.stickly.app.widget
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -25,6 +27,17 @@ class ReminderWidgetProvider : AppWidgetProvider() {
         WidgetChoices(context).remap(oldIds, newIds)
 
     private fun refresh(context: Context) = handleInGraph(context, "обновление виджета") { service.resync() }
+}
+
+/** Виджет, добавленный из приложения, встал на главный экран: запомнить его группу и перерисовать. */
+class WidgetPinnedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val folderId = Intents.folderId(intent) ?: return
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (!HomeWidgets.isOurs(context, id)) return
+        WidgetChoices(context)[id] = folderId
+        handleInGraph(context, intent.action) { service.resync() }
+    }
 }
 
 /**

@@ -4,8 +4,11 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
+import android.widget.RemoteViews
 import androidx.core.content.edit
+import com.stickly.app.platform.Intents
 import com.stickly.app.platform.Widgets
 import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
@@ -80,9 +83,12 @@ class HomeWidgets(
         fun canPin(context: Context): Boolean =
             AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true
 
-        fun pin(context: Context) {
+        /** Попросить лаунчер поставить виджет сразу с группой: настройку долгим нажатием умеют не все лаунчеры. */
+        fun pin(context: Context, folderId: Long?, preview: RemoteViews?) {
+            val extras = preview?.let { Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, it) } }
+            val placed = folderId?.let { Intents.widgetPinned(context, it) }
             try {
-                AppWidgetManager.getInstance(context)?.requestPinAppWidget(provider(context), null, null)
+                AppWidgetManager.getInstance(context)?.requestPinAppWidget(provider(context), extras, placed)
             } catch (e: IllegalStateException) { // разрешено только с видимого экрана
                 Log.w("Stickly", "Не удалось предложить виджет", e)
             }
