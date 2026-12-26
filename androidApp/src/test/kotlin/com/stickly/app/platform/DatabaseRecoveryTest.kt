@@ -6,6 +6,8 @@ import com.stickly.core.data.ReminderRepository
 import com.stickly.core.data.StorageRecovery
 import com.stickly.core.data.createReminderRepository
 import com.stickly.core.engine.ReminderService
+import com.stickly.core.engine.SaveFolderResult
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
 import com.stickly.core.model.Recurrence
 import java.io.File
@@ -180,5 +182,30 @@ class DatabaseRecoveryTest {
         }
         for (i in 0 until size) bytes[page * size + i] = (i * 31 + 7).toByte()
         main.writeBytes(bytes)
+    }
+
+    @Test fun `из шторки возвращается и группа, но только живая`() = runBlocking {
+        val first = start()
+        val folder = (first.saveFolder(Folder(name = "Здоровье")) as SaveFolderResult.Saved).id
+        awaitCopy()
+        val old = copy.readBytes()
+        val id = first.save(daily.copy(folderId = folder))
+        awaitCopy()
+
+        copy.writeBytes(old) // группа в копии есть, напоминания ещё нет
+        spoil(main)
+        val second = start()
+        second.resync()
+        assertEquals(folder, second.get(id)!!.folderId)
+
+        awaitCopy()
+        spoil(main)
+        copy.delete()
+        val third = start()
+        third.resync()
+        assertEquals(StorageRecovery.LOST, third.recovery.value)
+        assertEquals(emptyList(), third.folders.first())
+        assertNull(assertNotNull(third.get(id)).folderId)
+        assertEquals(setOf("reminder:$id"), tags())
     }
 }

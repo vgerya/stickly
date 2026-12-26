@@ -6,7 +6,9 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.stickly.core.data.createReminderRepository
 import com.stickly.core.engine.ReminderPlatform
 import com.stickly.core.engine.ReminderService
+import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Completion
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Reminder
@@ -266,5 +268,87 @@ class ReminderServiceTest {
         val job = launch { service.save(input) }
         entered.await(); job.cancel(); release.complete(Unit); job.join()
         assertTrue(finished)
+    }
+
+    // --- группы
+
+    private suspend fun folder(name: String) = (service.saveFolder(Folder(name = name)) as SaveFolderResult.Saved).id
+
+    @Test fun folderNamesAreCleanedAndUnique() = runTest {
+        val home = folder("  Мой  дом ")
+        assertEquals(Folder(home, "Мой дом", position = 0), service.folders.first().single())
+        assertEquals(SaveFolderResult.DuplicateName(Folder(home, "Мой дом")), service.saveFolder(Folder(name = "мой ДОМ")))
+        assertEquals(SaveFolderResult.InvalidName, service.saveFolder(Folder(name = " \n ")))
+        assertEquals(SaveFolderResult.InvalidName, service.saveFolder(Folder(name = "а".repeat(41))))
+        // себя переименовать в другой регистр можно
+        assertEquals(SaveFolderResult.Saved(home), service.saveFolder(Folder(home, "МОЙ ДОМ", ReminderColor.SKY)))
+        folder("а".repeat(40))
+        assertEquals(listOf("МОЙ ДОМ" to 0, "а".repeat(40) to 1), service.folders.first().map { it.name to it.position })
+    }
+
+    @Test fun movingChangesOnlyFolder() = runTest {
+        val home = folder("Дом")
+        val hanging = service.save(input)
+        val snoozed = service.save(input)
+        clock.time += 2.days
+        service.snooze(snoozed, clock.time + 3.hours)
+        val before = service.reminders.first()
+        assertNotNull(before.first { it.id == hanging }.heldThrough)
+        val syncs = synced.size
+        assertTrue(service.moveToFolder(listOf(hanging, snoozed, 999), home))
+        assertEquals(before.map { it.copy(folderId = home) }, service.reminders.first())
+        assertEquals(syncs + 1, synced.size)
+        assertFalse(service.moveToFolder(listOf(hanging), 77))
+        assertEquals(before.map { it.copy(folderId = home) }, service.reminders.first())
+        assertTrue(service.moveToFolder(listOf(hanging, snoozed), null))
+        assertEquals(before, service.reminders.first())
+    }
+
+    @Test fun deletedFolderReturnsWithItsReminders() = runTest {
+        val home = folder("Дом"); val work = folder("Работа")
+        val ids = List(4) { service.save(input.copy(folderId = home)) }
+        val before = service.reminders.first()
+        val deleted = assertNotNull(service.deleteFolder(home))
+        assertEquals(ids, deleted.reminderIds)
+        assertNull(service.deleteFolder(home))
+        assertEquals(before.map { it.copy(folderId = null) }, service.reminders.first())
+        // пока не отменили: одно переложили, другое удалили, имя заняли
+        service.moveToFolder(listOf(ids[1]), work)
+        service.delete(ids[2])
+        folder("дом")
+        assertTrue(service.restoreFolder(deleted))
+        assertFalse(service.restoreFolder(deleted))
+        assertEquals(listOf<Long?>(home, work, home), service.reminders.first().sortedBy { it.id }.map { it.folderId })
+        assertEquals("Дом 2", service.folders.first().first { it.id == home }.name)
+    }
+
+    @Test fun missingFolderNeverBlocksReminder() = runTest {
+        assertNull(service.get(service.save(input.copy(folderId = 55)))!!.folderId)
+        val home = folder("Дом")
+        val id = service.save(input.copy(folderId = home))
+        val editor = service.get(id)!!
+        val deleted = assertNotNull(service.delete(id))
+        service.deleteFolder(home)
+        assertTrue(service.restoreDeleted(deleted))
+        assertEquals(deleted.reminder.copy(folderId = null), service.get(id))
+        service.save(editor.copy(title = "из старого редактора"))
+        assertNull(service.get(id)!!.folderId)
+    }
+
+    @Test fun folderSubscribersSeeDeletion() = runTest {
+        val home = folder("Дом")
+        service.save(input.copy(folderId = home))
+        val seen = mutableListOf<Long?>()
+        val watcher = backgroundScope.launch(Dispatchers.Unconfined) { service.reminders.collect { seen += it.single().folderId } }
+        service.deleteFolder(home)
+        assertEquals(listOf(home, null), seen)
+        watcher.cancel()
+    }
+
+    @Test fun deletingFolderRowDirectlyOnlyClearsLink() = runTest {
+        val home = folder("Дом")
+        val id = service.save(input.copy(folderId = home))
+        driver.execute(null, "DELETE FROM folder", 0)
+        assertNull(service.get(id)!!.folderId)
     }
 }

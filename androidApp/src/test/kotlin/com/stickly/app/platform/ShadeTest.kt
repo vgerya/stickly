@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.stickly.app.receiver.SystemEventReceiver
+import com.stickly.core.engine.SaveFolderResult
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Reminder
@@ -384,5 +386,23 @@ class ShadeTest {
         assertEquals(
             setOf("androidx.profileinstaller.ProfileInstallerInitializer"), providers["InitializationProvider"]!!.keySet().toSet(),
         )
+    }
+
+    @Test fun `удаление группы и перенос не снимают висящее и не звенят`() {
+        put(reminder(1), daily(2))
+        val service = app.graph.service
+        runBlocking {
+            val folder = (service.saveFolder(Folder(name = "Дом")) as SaveFolderResult.Saved).id
+            service.moveToFolder(listOf(1, 2), folder)
+            assertEquals(2, shown().size)
+            val deleted = service.deleteFolder(folder)!!
+            assertEquals(setOf("reminder:1", "reminder:2"), shown().map { it.tag }.toSet())
+            assertTrue(shown().none { it.notification.rings() })
+            service.restoreFolder(deleted)
+            assertEquals(setOf("reminder:1", "reminder:2"), shown().map { it.tag }.toSet())
+            assertEquals(folder, app.stored(1)!!.folderId)
+        }
+        shade(1)!!.button(0).fire()
+        assertNull(shade(1))
     }
 }
