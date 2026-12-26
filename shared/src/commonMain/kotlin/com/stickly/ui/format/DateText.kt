@@ -1,0 +1,88 @@
+package com.stickly.ui.format
+
+import androidx.compose.runtime.Composable
+import com.stickly.res.Res
+import com.stickly.res.fmt_date_all_day
+import com.stickly.res.fmt_date_time
+import com.stickly.res.fmt_day_month_year
+import com.stickly.res.fmt_day_title
+import com.stickly.res.fmt_month_title
+import com.stickly.res.fmt_months_genitive
+import com.stickly.res.fmt_months_short
+import com.stickly.res.fmt_months_title
+import com.stickly.res.fmt_snoozed_date
+import com.stickly.res.fmt_snoozed_time
+import com.stickly.res.fmt_snoozed_tomorrow
+import com.stickly.res.fmt_today
+import com.stickly.res.fmt_tomorrow
+import com.stickly.res.fmt_weekday_day_month
+import com.stickly.res.fmt_weekdays_short
+import com.stickly.res.fmt_yesterday
+import com.stickly.res.weekdays_full
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.Month
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.number
+import org.jetbrains.compose.resources.StringArrayResource
+import org.jetbrains.compose.resources.stringArrayResource
+import org.jetbrains.compose.resources.stringResource
+
+/** «Сегодня, 14:30» · «вт, 29 дек, 14:30» · «29 дек 2027, 14:30» · «Завтра, весь день». */
+@Composable
+fun occurrenceText(at: LocalDateTime, today: LocalDate, allDay: Boolean): String {
+    val date = when (at.date.toEpochDays() - today.toEpochDays()) {
+        0L -> stringResource(Res.string.fmt_today)
+        1L -> stringResource(Res.string.fmt_tomorrow)
+        -1L -> stringResource(Res.string.fmt_yesterday)
+        else -> shortDate(at.date, today)
+    }
+    return if (allDay) stringResource(Res.string.fmt_date_all_day, date)
+    else stringResource(Res.string.fmt_date_time, date, timeText(at.time))
+}
+
+/** «Отложено до 19:00» · «Отложено до завтра, 09:00» · «Отложено до вт, 29 дек, 14:30». */
+@Composable
+fun snoozedText(until: LocalDateTime, today: LocalDate): String {
+    val time = timeText(until.time)
+    return when (until.date.toEpochDays() - today.toEpochDays()) {
+        0L -> stringResource(Res.string.fmt_snoozed_time, time)
+        1L -> stringResource(Res.string.fmt_snoozed_tomorrow, time)
+        else -> stringResource(Res.string.fmt_snoozed_date, shortDate(until.date, today), time)
+    }
+}
+
+/** «29 декабря, вторник». */
+@Composable
+fun dayTitle(date: LocalDate): String = stringResource(
+    Res.string.fmt_day_title,
+    date.day.toString(),
+    item(Res.array.fmt_months_genitive, date.month.number - 1),
+    item(Res.array.weekdays_full, date.dayOfWeek.isoDayNumber - 1),
+)
+
+/** «вт, 29 дек», в другом году — «29 дек 2027». */
+@Composable
+fun shortDate(date: LocalDate, today: LocalDate): String {
+    val day = date.day.toString()
+    val month = item(Res.array.fmt_months_short, date.month.number - 1)
+    return if (date.year == today.year) {
+        stringResource(Res.string.fmt_weekday_day_month, item(Res.array.fmt_weekdays_short, date.dayOfWeek.isoDayNumber - 1), day, month)
+    } else {
+        stringResource(Res.string.fmt_day_month_year, day, month, date.year.toString())
+    }
+}
+
+/** «09:05». */
+fun timeText(time: LocalTime): String =
+    time.hour.toString().padStart(2, '0') + ":" + time.minute.toString().padStart(2, '0')
+
+/** «Декабрь 2026». */
+@Composable
+fun monthTitle(year: Int, month: Month): String =
+    stringResource(Res.string.fmt_month_title, item(Res.array.fmt_months_title, month.number - 1), year.toString())
+
+/** Пусто, пока ресурсы ещё загружаются (бывает не на Android). */
+@Composable
+private fun item(array: StringArrayResource, index: Int): String = stringArrayResource(array).getOrElse(index) { "" }
