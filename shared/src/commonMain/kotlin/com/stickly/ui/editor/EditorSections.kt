@@ -1,0 +1,419 @@
+package com.stickly.ui.editor
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.stickly.core.model.Completion
+import com.stickly.core.model.MonthlyMode
+import com.stickly.core.model.Reminder
+import com.stickly.res.Res
+import com.stickly.res.editor_all_day
+import com.stickly.res.editor_current
+import com.stickly.res.editor_date
+import com.stickly.res.editor_date_in_repeat
+import com.stickly.res.editor_dates_chosen
+import com.stickly.res.editor_days
+import com.stickly.res.editor_end
+import com.stickly.res.editor_end_count
+import com.stickly.res.editor_end_never
+import com.stickly.res.editor_end_until
+import com.stickly.res.editor_history
+import com.stickly.res.editor_history_done
+import com.stickly.res.editor_history_skipped
+import com.stickly.res.editor_hours
+import com.stickly.res.editor_lead
+import com.stickly.res.editor_lead_none
+import com.stickly.res.editor_leap_day
+import com.stickly.res.editor_minutes
+import com.stickly.res.editor_month_day
+import com.stickly.res.editor_name_hint
+import com.stickly.res.editor_next
+import com.stickly.res.editor_notes_hint
+import com.stickly.res.editor_quick_evening
+import com.stickly.res.editor_quick_hour
+import com.stickly.res.editor_quick_now
+import com.stickly.res.editor_quick_tomorrow
+import com.stickly.res.editor_repeat
+import com.stickly.res.editor_repeat_dates
+import com.stickly.res.editor_repeat_day
+import com.stickly.res.editor_repeat_month
+import com.stickly.res.editor_repeat_none
+import com.stickly.res.editor_repeat_week
+import com.stickly.res.editor_repeat_year
+import com.stickly.res.editor_short_months
+import com.stickly.res.editor_time
+import com.stickly.res.editor_time_all_day
+import com.stickly.res.editor_time_now
+import com.stickly.res.editor_time_passed
+import com.stickly.res.editor_times
+import com.stickly.ui.calendar.MonthCalendar
+import com.stickly.ui.calendar.MonthChooser
+import com.stickly.ui.calendar.rememberMonthPagerState
+import com.stickly.ui.components.ChipGroup
+import com.stickly.ui.components.ColorPicker
+import com.stickly.ui.components.Island
+import com.stickly.ui.components.IslandDivider
+import com.stickly.ui.components.SegmentedChoice
+import com.stickly.ui.components.SettingRow
+import com.stickly.ui.components.Stepper
+import com.stickly.ui.components.TimeWheelPicker
+import com.stickly.ui.components.WeekdayPicker
+import com.stickly.ui.format.everyText
+import com.stickly.ui.format.nthWeekdayText
+import com.stickly.ui.format.occurrenceText
+import com.stickly.ui.format.recurrenceText
+import com.stickly.ui.format.shortDate
+import com.stickly.ui.format.timeText
+import com.stickly.ui.theme.SticklySizes
+import com.stickly.ui.theme.SticklySpacing
+import kotlin.time.Instant
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.Month
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+/** Раскрываемые строки: открыта всегда не больше чем одна. */
+internal enum class EditorSection { DATE, TIME, LEAD, REPEAT, HISTORY }
+
+@Composable
+internal fun NameIsland(form: EditorState, onChange: (EditorState) -> Unit, focusRequester: FocusRequester) {
+    val focus = LocalFocusManager.current
+    Island {
+        PlainField(
+            form.title,
+            { text ->
+                // Enter на клавиатуре — «готово»; перенос из вставленного текста станет пробелом.
+                if (text.count { it == '\n' } == 1 && text.length == form.title.length + 1) focus.clearFocus()
+                else onChange(form.withTitle(text))
+            },
+            stringResource(Res.string.editor_name_hint), MaterialTheme.typography.headlineSmall,
+            Modifier.focusRequester(focusRequester), ImeAction.Done,
+        )
+        ColorPicker(
+            form.color, { onChange(form.copy(color = it)) },
+            Modifier.padding(start = SticklySpacing.m, end = SticklySpacing.m, bottom = SticklySpacing.m),
+        )
+    }
+}
+
+@Composable
+internal fun NotesIsland(form: EditorState, onChange: (EditorState) -> Unit) {
+    Island {
+        PlainField(form.notes, { onChange(form.withNotes(it)) }, stringResource(Res.string.editor_notes_hint), MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Поле без рамки на всю ширину острова. */
+@Composable
+private fun PlainField(
+    value: String, onChange: (String) -> Unit, hint: String, style: TextStyle, modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Default,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    BasicTextField(
+        value, onChange,
+        modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        textStyle = style.copy(color = scheme.onSurface),
+        cursorBrush = SolidColor(scheme.primary),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = imeAction),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+        decorationBox = { field ->
+            Box(Modifier.fillMaxWidth().heightIn(min = SticklySizes.row).padding(horizontal = SticklySpacing.island, vertical = SticklySpacing.l)) {
+                if (value.isEmpty()) Text(hint, style = style, color = scheme.onSurfaceVariant)
+                field()
+            }
+        },
+    )
+}
+
+@Composable
+internal fun quickText(option: QuickTime): String = stringResource(
+    when (option) {
+        QuickTime.NOW -> Res.string.editor_quick_now
+        QuickTime.IN_HOUR -> Res.string.editor_quick_hour
+        QuickTime.EVENING -> Res.string.editor_quick_evening
+        QuickTime.TOMORROW_MORNING -> Res.string.editor_quick_tomorrow
+    },
+)
+
+@Composable
+internal fun WhenIsland(
+    form: EditorState, baseline: EditorState, stored: Reminder?, isNew: Boolean, now: Instant, zone: TimeZone,
+    expanded: EditorSection?, onToggle: (EditorSection) -> Unit, onChange: (EditorState) -> Unit,
+) {
+    val today = now.toLocalDateTime(zone).date
+    // Правило может начаться не в день «Дата», а у начатого повтора показываем, где он сейчас.
+    val next = if (isNew || stored != null) form.preview(stored, now, zone).next else null
+    val byDates = form.repeat == RepeatKind.DATES
+    Island {
+        SettingRow(
+            stringResource(Res.string.editor_all_day), icon = Icons.Rounded.WbSunny,
+            checked = form.allDay, onCheckedChange = { onChange(form.copy(allDay = it)) },
+        )
+        IslandDivider()
+        SettingRow(
+            stringResource(Res.string.editor_date), icon = Icons.Rounded.CalendarToday,
+            value = shortDate(form.date, today),
+            supportingText = when {
+                byDates -> stringResource(Res.string.editor_date_in_repeat)
+                next == null || next.date == form.date -> null
+                next.date < today -> stringResource(Res.string.editor_current, shortDate(next.date, today))
+                else -> stringResource(Res.string.editor_next, shortDate(next.date, today))
+            },
+            enabled = !byDates,
+            onClick = { onToggle(EditorSection.DATE) },
+            expanded = expanded == EditorSection.DATE && !byDates,
+        ) {
+            Reveal { DatePicker(form.date, today, setOf(form.date), { onChange(form.withDate(it)) }) }
+        }
+        IslandDivider()
+        val scheduleChanged = isNew || form.date != baseline.date || form.time != baseline.time || form.recurrence != baseline.recurrence
+        SettingRow(
+            stringResource(if (form.allDay) Res.string.editor_time_all_day else Res.string.editor_time), icon = Icons.Rounded.Schedule,
+            value = timeText(form.time),
+            onClick = { onToggle(EditorSection.TIME) },
+            expanded = expanded == EditorSection.TIME,
+        ) {
+            Reveal { TimeWheelPicker(form.time, { onChange(form.withTime(it)) }) }
+        }
+        if (scheduleChanged && next != null && next.toInstant(zone) <= now) Text(
+            stringResource(if (form.quick == QuickTime.NOW) Res.string.editor_time_now else Res.string.editor_time_passed),
+            Modifier.padding(start = SticklySpacing.island + SticklySizes.icon + SticklySpacing.l, end = SticklySpacing.island, bottom = SticklySpacing.m),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+        )
+        if (!form.allDay) {
+            IslandDivider()
+            val options = (EditorState.LEAD_OPTIONS + baseline.leadMinutes + form.leadMinutes).distinct().sorted()
+            SettingRow(
+                stringResource(Res.string.editor_lead), icon = Icons.Rounded.NotificationsActive,
+                value = leadText(form.leadMinutes),
+                onClick = { onToggle(EditorSection.LEAD) },
+                expanded = expanded == EditorSection.LEAD,
+            ) {
+                Reveal {
+                    ChipGroup(options.map { leadText(it) }, options.indexOf(form.leadMinutes), { onChange(form.copy(leadMinutes = options[it])) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun leadText(minutes: Int): String = when {
+    minutes <= 0 -> stringResource(Res.string.editor_lead_none)
+    minutes % (24 * 60) == 0 -> pluralStringResource(Res.plurals.editor_days, minutes / (24 * 60), minutes / (24 * 60))
+    minutes % 60 == 0 -> pluralStringResource(Res.plurals.editor_hours, minutes / 60, minutes / 60)
+    else -> pluralStringResource(Res.plurals.editor_minutes, minutes, minutes)
+}
+
+@Composable
+internal fun RepeatIsland(
+    form: EditorState, today: LocalDate, expanded: EditorSection?, onToggle: (EditorSection) -> Unit, onChange: (EditorState) -> Unit,
+) {
+    Island {
+        SettingRow(
+            stringResource(Res.string.editor_repeat), icon = Icons.Rounded.Repeat,
+            value = form.recurrence?.let { recurrenceText(it, form.date) } ?: stringResource(Res.string.editor_repeat_none),
+            onClick = { onToggle(EditorSection.REPEAT) },
+            expanded = expanded == EditorSection.REPEAT,
+        ) {
+            Reveal {
+                ChipGroup(RepeatKind.entries.map { repeatText(it) }, form.repeat.ordinal, { onChange(form.withRepeat(RepeatKind.entries[it])) })
+                if (form.repeat == RepeatKind.DATES) ChosenDates(form, today, onChange)
+                form.repeat.frequency?.let { frequency ->
+                    Stepper(
+                        form.interval, everyText(frequency, form.interval).replaceFirstChar { it.lowercaseChar() },
+                        { onChange(form.withInterval(it)) }, range = EditorState.INTERVAL_RANGE,
+                    )
+                    when (form.repeat) {
+                        RepeatKind.WEEKLY -> WeekdayPicker(form.weekDays, { onChange(form.toggleWeekDay(it)) })
+                        RepeatKind.MONTHLY -> MonthlyOptions(form, onChange)
+                        RepeatKind.YEARLY -> if (form.date.month == Month.FEBRUARY && form.date.day == 29) Hint(stringResource(Res.string.editor_leap_day))
+                        else -> Unit
+                    }
+                    EndOptions(form, today, onChange)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun repeatText(kind: RepeatKind): String = stringResource(
+    when (kind) {
+        RepeatKind.NONE -> Res.string.editor_repeat_none
+        RepeatKind.DAILY -> Res.string.editor_repeat_day
+        RepeatKind.WEEKLY -> Res.string.editor_repeat_week
+        RepeatKind.MONTHLY -> Res.string.editor_repeat_month
+        RepeatKind.YEARLY -> Res.string.editor_repeat_year
+        RepeatKind.DATES -> Res.string.editor_repeat_dates
+    },
+)
+
+@Composable
+private fun MonthlyOptions(form: EditorState, onChange: (EditorState) -> Unit) {
+    val options = form.monthlyOptions
+    ChipGroup(
+        options.map { (_, mode) ->
+            when (mode) {
+                MonthlyMode.DayOfMonth -> stringResource(Res.string.editor_month_day, form.date.day)
+                is MonthlyMode.NthWeekday -> nthWeekdayText(mode).replaceFirstChar { it.uppercaseChar() }
+            }
+        },
+        form.monthlyIndex,
+        { onChange(form.copy(monthly = options[it].first)) },
+    )
+    if (form.date.day > 28 && options[form.monthlyIndex].second == MonthlyMode.DayOfMonth) Hint(stringResource(Res.string.editor_short_months))
+}
+
+@Composable
+private fun ChosenDates(form: EditorState, today: LocalDate, onChange: (EditorState) -> Unit) {
+    // Прошедший день не напомнит о себе; уже выбранный убрать можно.
+    DatePicker(null, today, form.dates, { onChange(form.toggleDate(it)) }, { it >= today || it in form.dates }, form.date)
+    Hint(stringResource(Res.string.editor_dates_chosen, form.dates.size))
+}
+
+@Composable
+private fun EndOptions(form: EditorState, today: LocalDate, onChange: (EditorState) -> Unit) {
+    Text(
+        stringResource(Res.string.editor_end), Modifier.padding(top = SticklySpacing.xs).semantics { heading() },
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
+    )
+    SegmentedChoice(
+        listOf(stringResource(Res.string.editor_end_never), stringResource(Res.string.editor_end_until), stringResource(Res.string.editor_end_count)),
+        form.end.ordinal, { onChange(form.copy(end = EndKind.entries[it])) },
+    )
+    when (form.end) {
+        EndKind.NEVER -> Unit
+        EndKind.UNTIL -> Reveal {
+            val first = form.firstOccurrence
+            DatePicker(form.untilDate, today, setOf(form.untilDate), { onChange(form.withUntil(it)) }, { it >= first })
+        }
+        EndKind.COUNT -> Reveal {
+            Stepper(
+                form.count, pluralStringResource(Res.plurals.editor_times, form.count, form.count),
+                { onChange(form.withCount(it)) }, range = EditorState.COUNT_RANGE,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun HistoryIsland(
+    records: List<Completion>, allDay: Boolean, today: LocalDate, expanded: EditorSection?, onToggle: (EditorSection) -> Unit,
+) {
+    Island {
+        SettingRow(
+            stringResource(Res.string.editor_history), icon = Icons.Rounded.History, value = records.size.toString(),
+            onClick = { onToggle(EditorSection.HISTORY) },
+            expanded = expanded == EditorSection.HISTORY,
+        ) {
+            Reveal {
+                records.sortedByDescending { it.completedAt }.take(HISTORY_ROWS).forEach { record ->
+                    FlowRow(
+                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val style = MaterialTheme.typography.bodyMedium
+                        Text(occurrenceText(record.occurrence, today, allDay), style = style, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            stringResource(if (record.skipped) Res.string.editor_history_skipped else Res.string.editor_history_done),
+                            style = style, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val HISTORY_ROWS = 20
+
+/**
+ * Месяц прямо в строке. Тап по заголовку меняет сетку на выбор месяца и года — без отдельного окна.
+ *
+ * @param follow дата, за которой следует показанный месяц; null — месяц меняет только пользователь.
+ */
+@Composable
+private fun DatePicker(
+    follow: LocalDate?, today: LocalDate, selected: Set<LocalDate>, onDayClick: (LocalDate) -> Unit,
+    isEnabled: (LocalDate) -> Boolean = { true }, initial: LocalDate = follow ?: today,
+) {
+    val months = rememberMonthPagerState(initial)
+    val scope = rememberCoroutineScope()
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    if (follow != null) LaunchedEffect(follow) { if (!months.shows(follow)) months.show(follow) }
+    if (choosing) {
+        MonthChooser(months.month, { month ->
+            choosing = false
+            scope.launch { months.show(month) }
+        })
+    } else {
+        MonthCalendar(
+            months, today, selected, onDayClick, isEnabled = isEnabled,
+            onTitleClick = { choosing = true },
+            onToday = if (months.shows(today)) null else ({ scope.launch { months.show(today) } }),
+        )
+    }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Содержимое, которое после раскрытия прокручивается в видимую область. */
+@Composable
+private fun Reveal(content: @Composable ColumnScope.() -> Unit) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        delay(EXPAND_MS) // раньше высота ещё растёт
+        requester.bringIntoView()
+    }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester), verticalArrangement = Arrangement.spacedBy(SticklySpacing.m), content = content)
+}
+
+private const val EXPAND_MS = 350L
