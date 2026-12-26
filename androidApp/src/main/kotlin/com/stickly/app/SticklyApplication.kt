@@ -36,7 +36,7 @@ open class SticklyApplication : Application() {
 
     protected open fun createGraph(): AppGraph {
         val repository = createRepository(this)
-        val platform = AndroidReminderPlatform(this, HomeWidgets(this, repository::getFolders))
+        val platform = AndroidReminderPlatform(this, widgets = HomeWidgets(this, repository::getFolders))
         return AppGraph(ReminderService(repository, platform), platform)
     }
 

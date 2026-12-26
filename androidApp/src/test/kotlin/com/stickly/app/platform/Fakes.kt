@@ -47,7 +47,9 @@ class TestApp : SticklyApplication() {
     fun stored(id: Long): Reminder? = runBlocking { repository.get(id) }
 
     override fun createGraph(): AppGraph {
-        val platform = AndroidReminderPlatform(this, HomeWidgets(this, repository::getFolders), clock, { UTC }, Dispatchers.Unconfined)
+        val platform = AndroidReminderPlatform(
+            this, clock, { UTC }, Dispatchers.Unconfined, HomeWidgets(this) { repository.getFolders() },
+        )
         return AppGraph(ReminderService(repository, platform, clock) { UTC }, platform)
     }
 }

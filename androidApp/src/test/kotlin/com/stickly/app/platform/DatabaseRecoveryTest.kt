@@ -39,7 +39,7 @@ class DatabaseRecoveryTest {
     private val future = reminder(0, LocalDateTime(2026, 6, 1, 9, 0), "Отпуск")
 
     private fun start(repository: ReminderRepository = createReminderRepository(app)): ReminderService {
-        val platform = AndroidReminderPlatform(app, null, app.clock, { UTC }, Dispatchers.Unconfined)
+        val platform = AndroidReminderPlatform(app, app.clock, { UTC }, Dispatchers.Unconfined)
         return AppGraph(ReminderService(repository, platform, app.clock) { UTC }, platform).service
     }
     private fun tags() = manager.activeNotifications.mapNotNull { it.tag }.toSet()

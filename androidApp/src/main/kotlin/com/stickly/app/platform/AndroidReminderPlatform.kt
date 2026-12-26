@@ -30,10 +30,10 @@ interface Widgets {
 /** Приводит шторку и будильники к состоянию базы. Вызывается под мьютексом ReminderService. */
 class AndroidReminderPlatform(
     context: Context,
-    private val widgets: Widgets? = null,
     private val clock: Clock = Clock.System,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val widgets: Widgets? = null,
 ) : ReminderPlatform {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val notifications = ReminderNotifications(context)

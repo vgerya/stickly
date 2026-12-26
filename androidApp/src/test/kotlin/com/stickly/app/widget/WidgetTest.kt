@@ -4,6 +4,8 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -214,7 +216,7 @@ class WidgetTest {
         val shade = app.getSystemService(NotificationManager::class.java)
         for (at in listOf("exist", "stale", "update")) {
             shade.cancelAll()
-            val platform = AndroidReminderPlatform(app, Broken(at), app.clock, { UTC }, Dispatchers.Unconfined)
+            val platform = AndroidReminderPlatform(app, app.clock, { UTC }, Dispatchers.Unconfined, Broken(at))
             runBlocking { platform.sync(listOf(reminder(1).copy(heldThrough = NOON), reminder(2, LocalDateTime(2026, 3, 10, 13, 0)))) }
             assertEquals(1, shade.activeNotifications.size, at)
             assertEquals(1, wakes().size, at)
@@ -250,7 +252,10 @@ class WidgetTest {
     }
 
     @Test fun `настройка запоминает выбор и подтверждает его лаунчеру`() {
-        val id = place()
+        val id = 5
+        shadowOf(widgets).addBoundWidget(
+            id, AppWidgetProviderInfo().apply { provider = ComponentName(app, ReminderWidgetProvider::class.java) },
+        )
         val folder = runBlocking { app.repository.saveFolder(Folder(name = "Дом")) }
         val scenario = androidx.test.core.app.ActivityScenario.launchActivityForResult<WidgetConfigActivity>(
             Intent(app, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
