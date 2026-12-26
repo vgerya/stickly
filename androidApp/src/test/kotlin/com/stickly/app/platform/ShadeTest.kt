@@ -11,6 +11,8 @@ import android.content.IntentFilter
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.stickly.app.receiver.SystemEventReceiver
+import com.stickly.core.model.Frequency
+import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Reminder
 import com.stickly.ui.DeepLink
 import kotlin.test.assertContains
@@ -45,8 +47,10 @@ class ShadeTest {
 
     @Before fun allowExact() = ShadowAlarmManager.setCanScheduleExactAlarms(true)
 
-    private fun resync() = runBlocking { app.graph.commands.resync() }
-    private fun put(vararg r: Reminder) { r.forEach(app.repository::put); resync() }
+    private fun resync() = runBlocking { app.graph.service.resync() }
+    private fun put(vararg r: Reminder) { runBlocking { r.forEach { app.repository.save(it) } }; resync() }
+    private fun daily(id: Long) = reminder(id).copy(recurrence = Recurrence.Rule(Frequency.DAILY))
+    private fun fireWake() = wakes().single().operation!!.fire()
     private fun shown(): List<StatusBarNotification> = manager.activeNotifications.toList()
     private fun shade(id: Long): Notification? = shown().find { it.tag == "reminder:$id" }?.notification
     private fun advance(d: Duration) { app.clock.now += d }
@@ -110,19 +114,19 @@ class ShadeTest {
         val done = shade(1)!!.button(0)
         done.fire()
         assertNull(shade(1))
-        assertNull(app.repository.items.value.getValue(1).next)
+        assertNull(app.stored(1)!!.next)
         // Повторяющееся уже перешло на завтра: второе нажатие не должно закрыть и завтрашнее.
         val tomorrow = reminder(1, LocalDateTime(2026, 3, 11, 12, 0))
-        app.repository.put(tomorrow)
+        runBlocking { app.repository.save(tomorrow) }
         done.fire()
-        assertEquals(tomorrow, app.repository.items.value.getValue(1))
+        assertEquals(tomorrow, app.stored(1)!!)
     }
 
     @Test fun `плюс час прячет и возвращает со звуком`() {
         put(reminder(1))
         shade(1)!!.button(1).fire()
         assertNull(shade(1))
-        assertEquals(app.clock.now + 1.hours, app.repository.items.value.getValue(1).snoozedUntil)
+        assertEquals(app.clock.now + 1.hours, app.stored(1)!!.snoozedUntil)
         assertEquals((app.clock.now + 1.hours).toEpochMilliseconds() + 1, wakes().single().triggerAtMs)
         advance(1.hours)
         wakes().single().operation!!.fire()
@@ -183,7 +187,7 @@ class ShadeTest {
         )
         assertEquals((app.clock.now + 1.hours).toEpochMilliseconds() + 1, wakes().single().triggerAtMs)
         assertEquals(2, alarms.scheduledAlarms.size) // + страховочный
-        app.repository.items.value = emptyMap()
+        runBlocking { (1L..3L).forEach { app.repository.delete(it) } }
         resync()
         assertTrue(wakes().isEmpty())
     }
@@ -200,8 +204,7 @@ class ShadeTest {
     }
 
     @Test fun `пропущенные копятся, новое повторение звенит`() {
-        app.daily += 1
-        put(reminder(1))
+        put(daily(1))
         advance(2.days)
         wakes().single().operation!!.fire()
         val n = shade(1)!!
@@ -304,5 +307,41 @@ class ShadeTest {
         assertNotNull(shade(1))
         put(reminder(1, LocalDateTime(2026, 3, 11, 9, 0)))
         assertNull(shade(1))
+    }
+
+    @Test fun `отложенное до понедельника ежедневное повисает на следующий день со звуком`() {
+        put(daily(1))
+        runBlocking { app.graph.service.snooze(1, app.clock.now + 5.days) }
+        assertNull(shade(1))
+        advance(1.days)
+        fireWake()
+        val n = assertNotNull(shade(1))
+        assertTrue(n.rings())
+        assertContains(n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(), "11 мар")
+        assertContains(n.extras.getCharSequence(Notification.EXTRA_TEXT).toString(), "пропущено: 1")
+    }
+
+    @Test fun `закреплённое заранее звенит ещё раз в момент события и только один`() {
+        put(reminder(1).copy(startDate = NOON.date, next = LocalDateTime(2026, 3, 10, 13, 0), leadMinutes = 60))
+        assertTrue(shade(1)!!.rings())
+        shade(1)!!.deleteIntent.fire() // бесшумный перевыпуск, чтобы отличить следующий звонок
+        assertFalse(shade(1)!!.rings())
+        advance(1.hours)
+        fireWake()
+        assertTrue(shade(1)!!.rings())
+        shade(1)!!.deleteIntent.fire()
+        assertFalse(shade(1)!!.rings())
+    }
+
+    @Test fun `после перевода часов назад одно Выполнено закрывает всё удержанное`() {
+        put(daily(1))
+        advance(1.days)
+        fireWake()
+        advance(-(30.hours))
+        deliver(Intent(app, SystemEventReceiver::class.java).setAction(Intent.ACTION_TIME_CHANGED))
+        assertContains(shade(1)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString(), "пропущено: 1")
+        shade(1)!!.button(0).fire()
+        assertNull(shade(1))
+        assertEquals(LocalDateTime(2026, 3, 12, 12, 0), app.stored(1)!!.next)
     }
 }

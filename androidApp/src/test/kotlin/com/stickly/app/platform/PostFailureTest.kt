@@ -34,15 +34,15 @@ class PostFailureTest {
         val app = RuntimeEnvironment.getApplication() as TestApp
         val manager = app.getSystemService(NotificationManager::class.java)
         fun tags() = manager.activeNotifications.map { it.tag }.toSet()
-        (1L..3L).forEach { app.repository.put(reminder(it)) }
+        (1L..3L).forEach { app.repository.save(reminder(it)) }
 
         RefusingNotificationManager.refused = "reminder:2"
-        app.graph.commands.resync()
+        app.graph.service.resync()
         assertEquals(setOf<String?>("reminder:1", "reminder:3"), tags())
         assertNull(RingStore(app).load()[2])
 
         RefusingNotificationManager.refused = null
-        app.graph.commands.resync()
+        app.graph.service.resync()
         assertEquals(3, tags().size)
     }
 }

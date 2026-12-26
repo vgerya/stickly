@@ -3,6 +3,7 @@ package com.stickly.app.platform
 import android.app.AlarmManager
 import android.content.Context
 import android.os.Build
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -34,7 +35,7 @@ class WakeScheduler(private val context: Context) {
     }
 
     /** Подстраховаться до начала работы или после сбоя: успешный sync переставит будильник сам. */
-    fun watch(now: Instant) = armSafety(now + WATCH)
+    fun watch(now: Instant, after: Duration = WATCH) = armSafety(now + after)
 
     private fun armSafety(at: Instant) =
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilliseconds(), Intents.alarm(context, Intents.SAFETY))

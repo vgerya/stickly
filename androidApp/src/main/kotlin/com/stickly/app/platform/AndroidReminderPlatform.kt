@@ -5,6 +5,8 @@ import android.content.Context
 import android.util.Log
 import com.stickly.core.engine.ReminderPlatform
 import com.stickly.core.model.Reminder
+import com.stickly.core.shade.ShadePlanner
+import com.stickly.core.shade.ShadeSnapshot
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -18,7 +20,6 @@ import kotlinx.datetime.TimeZone
 /** Приводит шторку и будильники к состоянию базы. Вызывается под мьютексом ReminderService. */
 class AndroidReminderPlatform(
     context: Context,
-    private val snapshots: SnapshotSource,
     private val clock: Clock = Clock.System,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -34,29 +35,42 @@ class AndroidReminderPlatform(
         repost += reminderId?.let(::tagOf) ?: OVERFLOW_TAG
     }
 
+    override suspend fun hanging(): List<Reminder> = withContext(dispatcher) {
+        manager.activeNotifications.mapNotNull { notifications.unpack(it.notification) }
+    }
+
+    override fun syncFailed(cause: Exception) {
+        Log.e(TAG, "Не удалось обновить шторку, повторим позже", cause)
+        runCatching { wakes.watch(clock.now()) }.onFailure { Log.e(TAG, "Не удалось назначить повтор", it) }
+    }
+
+    /** Ничего не бросает: к этому моменту данные сохранены, а сбой шторки чинит повторная сверка. */
     override suspend fun sync(reminders: List<Reminder>) = withContext(dispatcher) {
         val now = clock.now()
-        val oldRings = rings.load()
-        val snapshot = snapshots.snapshot(reminders, now, zone(), ShadePlanner.held(reminders, oldRings))
-        // Сначала будильник: что бы ни случилось со шторкой, следующее пробуждение уже назначено.
-        wakes.schedule(
-            snapshot.nextWake, now, hanging = snapshot.pinned.isNotEmpty() || snapshot.unresolved.isNotEmpty(),
-        )
-        // Данные уже сохранены: сбой шторки не должен выглядеть как ошибка сохранения.
         try {
-            if (notifications.canPost()) updateShade(reminders, snapshot, oldRings, now)
+            val snapshot = ShadeSnapshot.of(reminders, now, zone()) { id, e ->
+                Log.e(TAG, "Не удалось рассчитать напоминание $id", e)
+            }
+            // Сначала будильник: что бы ни случилось со шторкой, следующее пробуждение уже назначено.
+            val alarmFailure = runCatching {
+                wakes.schedule(
+                    snapshot.nextWake, now, hanging = snapshot.pinned.isNotEmpty() || snapshot.unresolved.isNotEmpty(),
+                )
+            }.exceptionOrNull()
+            if (notifications.canPost()) updateShade(reminders, snapshot, now)
+            if (alarmFailure != null) throw alarmFailure
         } catch (e: CancellationException) {
             throw e
-        } catch (e: RuntimeException) {
-            Log.e(TAG, "Не удалось обновить шторку, повторим позже", e)
-            wakes.watch(now)
+        } catch (e: Exception) {
+            syncFailed(e)
         }
     }
 
     private suspend fun updateShade(
-        reminders: List<Reminder>, snapshot: ShadeSnapshot, oldRings: Map<Long, RingState>, now: Instant,
+        reminders: List<Reminder>, snapshot: ShadeSnapshot, now: Instant,
     ) {
-        val plan = ShadePlanner.plan(reminders, snapshot, oldRings, now)
+        val oldRings = rings.load()
+        val plan = ShadePlanner.plan(reminders, snapshot, oldRings, now, MAX_VISIBLE)
         // Сверяемся с тем, что в шторке на самом деле, а не с тем, что показывали.
         val active = manager.activeNotifications.filter { it.tag != null }
             .associate { it.tag to it.notification.extras.getString(ReminderNotifications.EXTRA_KEY) }
@@ -99,6 +113,8 @@ class AndroidReminderPlatform(
         private const val TAG = "Stickly"
         /** Различает тег: он строится из Long без потерь, в отличие от Int-идентификатора. */
         const val NOTIFICATION_ID = 1
+        /** Android не даёт приложению держать больше 50 уведомлений; запас — на сводку и гонки. */
+        const val MAX_VISIBLE = 45
         const val OVERFLOW_TAG = "overflow"
         private const val UPDATE_BURST = 4
         private const val UPDATE_PAUSE_MS = 1_000L

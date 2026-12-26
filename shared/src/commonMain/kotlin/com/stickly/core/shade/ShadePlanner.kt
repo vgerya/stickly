@@ -1,12 +1,15 @@
-package com.stickly.app.platform
+package com.stickly.core.shade
 
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Reminder
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 
 /** Память о том, для чего уже звенели. Переживает перезагрузку. */
 data class RingState(
@@ -17,6 +20,8 @@ data class RingState(
     /** Последнее «отложено до», после которого уже звенели. */
     val snoozedUntil: Instant?,
     val pinned: Boolean,
+    /** Само событие [occurrence] уже наступило: при закреплении заранее в этот момент звеним ещё раз. */
+    val eventPassed: Boolean,
     /** Когда напоминание исчезло из базы; память хранится ещё сутки ради «Отменить». */
     val missingSince: Instant? = null,
 )
@@ -32,49 +37,51 @@ data class ShadePlan(
 
 /** Чистое решение: что показать, что со звуком, что запомнить. */
 object ShadePlanner {
-    /** Android не даёт приложению держать больше 50 уведомлений; запас — на сводку и гонки. */
-    const val MAX_VISIBLE = 45
-
+    /** [maxVisible] — сколько отдельных уведомлений позволяет показать система. */
     fun plan(
         reminders: List<Reminder>,
         snapshot: ShadeSnapshot,
         rings: Map<Long, RingState>,
         now: Instant,
+        maxVisible: Int,
+    ): ShadePlan {
+        val pinned = snapshot.pinned.associateBy { it.reminder.id }
+        val trusted = rings.filterNot { (id, state) -> pinned[id]?.let { state.isFromFuture(it, now) } ?: false }
+        return decide(reminders, snapshot, trusted, now, maxVisible)
+    }
+
+    /**
+     * Часы временно убегали вперёд, и память осталась «из будущего»: с ней всё до той даты молчало бы.
+     * Точность до пояса не нужна, поэтому запас в несколько суток.
+     */
+    private fun RingState.isFromFuture(item: PinnedItem, now: Instant): Boolean =
+        schedule == item.reminder.scheduleKey() && occurrence > item.state.occurrence &&
+            occurrence.toInstant(TimeZone.UTC) > now + item.reminder.leadMinutes.minutes + 3.days
+
+    private fun decide(
+        reminders: List<Reminder>, snapshot: ShadeSnapshot, rings: Map<Long, RingState>, now: Instant, maxVisible: Int,
     ): ShadePlan {
         val ordered = snapshot.pinned.sortedWith(
-            compareByDescending<PinnedItem> { it.pinnedAt }.thenByDescending { it.reminder.id },
+            compareByDescending<PinnedItem> { it.state.pinnedAt }.thenByDescending { it.reminder.id },
         )
-        val alerts = ordered.associate { it.reminder.id to shouldAlert(it, rings[it.reminder.id]) }
+        val alerts = ordered.associate { it.reminder.id to shouldAlert(it, rings[it.reminder.id], now) }
         return ShadePlan(
-            posts = ordered.take(MAX_VISIBLE).map { ShadePost(it, alerts.getValue(it.reminder.id)) },
-            overflow = (ordered.size - MAX_VISIBLE).coerceAtLeast(0),
+            posts = ordered.take(maxVisible).map { ShadePost(it, alerts.getValue(it.reminder.id)) },
+            overflow = (ordered.size - maxVisible).coerceAtLeast(0),
             rings = remember(reminders, ordered, rings, now),
         )
     }
 
-    /**
-     * Что уже висело и не закрыто: для этого повторения звенели, расписание не правили и заново не откладывали.
-     * Выполнение сдвигает next за запомненное повторение, поэтому сюда не попадает.
-     */
-    fun held(reminders: List<Reminder>, rings: Map<Long, RingState>): Map<Long, LocalDateTime> = buildMap {
-        for (r in reminders) {
-            val next = r.next ?: continue
-            val state = rings[r.id] ?: continue
-            val snoozedAnew = r.snoozedUntil != null && r.snoozedUntil != state.snoozedUntil
-            if (!snoozedAnew && next <= state.occurrence && state.schedule == r.scheduleKey()) {
-                put(r.id, state.occurrence)
-            }
-        }
-    }
-
-    private fun shouldAlert(item: PinnedItem, state: RingState?): Boolean {
+    private fun shouldAlert(item: PinnedItem, state: RingState?, now: Instant): Boolean {
         val snoozedUntil = item.reminder.snoozedUntil
         return when {
             state == null -> true
             // Правка висящего бесшумна; правка ждущего, после которой оно закрепилось, — обычное закрепление.
             state.schedule != item.reminder.scheduleKey() -> !state.pinned
             snoozedUntil != null && snoozedUntil != state.snoozedUntil -> true
-            else -> item.occurrence > state.occurrence
+            item.state.occurrence == state.occurrence ->
+                item.reminder.leadMinutes > 0 && !state.eventPassed && now >= item.state.eventAt
+            else -> item.state.occurrence > state.occurrence
         }
     }
 
@@ -99,9 +106,11 @@ object ShadePlanner {
             result[item.reminder.id] = RingState(
                 schedule = key,
                 // «Отменить» возвращает более раннее повторение — прогресс не откатываем.
-                occurrence = maxOf(item.occurrence, old?.occurrence ?: item.occurrence),
+                occurrence = maxOf(item.state.occurrence, old?.occurrence ?: item.state.occurrence),
                 snoozedUntil = item.reminder.snoozedUntil ?: old?.snoozedUntil,
                 pinned = true,
+                eventPassed = now >= item.state.eventAt ||
+                    old != null && old.eventPassed && old.occurrence >= item.state.occurrence,
             )
         }
         return result

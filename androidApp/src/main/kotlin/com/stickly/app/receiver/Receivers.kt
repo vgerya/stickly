@@ -1,12 +1,19 @@
 package com.stickly.app.receiver
 
+import android.app.backup.BackupAgent
+import android.app.backup.BackupDataInput
+import android.app.backup.BackupDataOutput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.stickly.app.AppGraph
 import com.stickly.app.SticklyApplication
 import com.stickly.app.platform.Intents
+import com.stickly.app.platform.WakeScheduler
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -43,7 +50,7 @@ abstract class GraphReceiver : BroadcastReceiver() {
 
 /** Точный и страховочный будильники. */
 class AlarmReceiver : GraphReceiver() {
-    override suspend fun AppGraph.handle(intent: Intent) = commands.resync()
+    override suspend fun AppGraph.handle(intent: Intent) = service.resync()
 }
 
 /** Кнопки уведомления и смахивание. */
@@ -54,5 +61,18 @@ class ActionReceiver : GraphReceiver() {
 
 /** Перезагрузка, обновление приложения, смена времени и пояса, изменение разрешений. */
 class SystemEventReceiver : GraphReceiver() {
-    override suspend fun AppGraph.handle(intent: Intent) = commands.resync()
+    override suspend fun AppGraph.handle(intent: Intent) = service.resync()
+}
+
+/**
+ * Облачная копия и перенос на новый телефон: файлы копирует сама система, а мы после восстановления назначаем сверку,
+ * чтобы висевшее появилось без открытия приложения. Здесь ещё нет SticklyApplication, поэтому только будильник.
+ */
+class RestoreAgent : BackupAgent() {
+    override fun onBackup(old: ParcelFileDescriptor?, data: BackupDataOutput?, new: ParcelFileDescriptor?) = Unit
+    override fun onRestore(data: BackupDataInput?, version: Int, new: ParcelFileDescriptor?) = Unit
+    override fun onRestoreFinished() {
+        runCatching { WakeScheduler(this).watch(Clock.System.now(), after = 10.seconds) }
+            .onFailure { Log.e("Stickly", "Не удалось назначить сверку после восстановления", it) }
+    }
 }

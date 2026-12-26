@@ -7,10 +7,17 @@ import android.content.Context
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import com.stickly.app.R
+import com.stickly.core.data.RecurrenceCodec
+import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.shade.PinnedItem
 import com.stickly.ui.DeepLink
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toJavaLocalDateTime
 
 /** Внешний вид уведомлений и канал. */
@@ -41,7 +48,7 @@ class ReminderNotifications(private val context: Context) {
 
     /** Меняется, только когда меняется видимое содержимое или то, на что действуют кнопки. */
     fun contentKey(item: PinnedItem): String = with(item.reminder) {
-        "$title|$notes|$color|$allDay|${item.occurrence}|${item.eventAt}|${item.dueCount}|${Intents.tokenOf(this)}"
+        "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}"
     }
 
     fun build(item: PinnedItem, alert: Boolean): Notification {
@@ -54,7 +61,7 @@ class ReminderNotifications(private val context: Context) {
             .setContentText(if (notes.isEmpty()) line else "$line · ${notes.replace('\n', ' ')}")
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (notes.isEmpty()) line else "$line\n$notes"))
             .setColor(reminder.color.argb())
-            .setWhen(item.eventAt.toEpochMilliseconds())
+            .setWhen(item.state.eventAt.toEpochMilliseconds())
             .setShowWhen(!reminder.allDay)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             // Своя группа у каждого: иначе система сворачивает четыре и больше в одну строку.
@@ -71,7 +78,7 @@ class ReminderNotifications(private val context: Context) {
                 0, context.getString(R.string.action_snooze),
                 Intents.activity(context, DeepLink.Snooze(reminder.id)),
             )
-            .addExtras(key(contentKey(item)))
+            .addExtras(key(contentKey(item)).apply { putBundle(EXTRA_REMINDER, pack(reminder)) })
             .build()
     }
 
@@ -103,20 +110,54 @@ class ReminderNotifications(private val context: Context) {
         )
 
     private fun subtitle(item: PinnedItem): String {
-        val at = item.occurrence.toJavaLocalDateTime()
+        val at = item.state.occurrence.toJavaLocalDateTime()
         // Дата абсолютная: «сегодня» в висящем уведомлении назавтра стало бы ложью.
         val time = if (item.reminder.allDay) {
             context.getString(R.string.notification_all_day, DATE.format(at))
         } else {
             DATE_TIME.format(at)
         }
-        val missed = item.dueCount - 1
+        val missed = item.state.missed
         return if (missed > 0) "$time · ${context.getString(R.string.notification_missed, missed)}" else time
     }
 
     private fun key(value: String) = Bundle().apply { putString(EXTRA_KEY, value) }
 
+    /** Полный слепок в самом уведомлении: по нему висящее вернётся, даже если погибла база. */
+    private fun pack(r: Reminder) = Bundle().apply {
+        putLong("id", r.id)
+        putString("title", r.title)
+        putString("notes", r.notes.take(MAX_NOTES))
+        putString("color", r.color.name)
+        putString("startDate", r.startDate.toString())
+        putString("time", r.time.toString())
+        putBoolean("allDay", r.allDay)
+        putInt("leadMinutes", r.leadMinutes)
+        putString("recurrence", r.recurrence?.let(RecurrenceCodec::encode))
+        putString("next", r.next.toString())
+        putLong("createdAt", r.createdAt.toEpochMilliseconds())
+    }
+
+    fun unpack(notification: Notification): Reminder? = runCatching {
+        val b = notification.extras.getBundle(EXTRA_REMINDER) ?: return null
+        Reminder(
+            id = b.getLong("id"),
+            title = b.getString("title")!!,
+            notes = b.getString("notes")!!,
+            color = ReminderColor.valueOf(b.getString("color")!!),
+            startDate = LocalDate.parse(b.getString("startDate")!!),
+            time = LocalTime.parse(b.getString("time")!!),
+            allDay = b.getBoolean("allDay"),
+            leadMinutes = b.getInt("leadMinutes"),
+            recurrence = RecurrenceCodec.decode(b.getString("recurrence")),
+            next = LocalDateTime.parse(b.getString("next")!!),
+            createdAt = Instant.fromEpochMilliseconds(b.getLong("createdAt")),
+        )
+    }.getOrNull()
+
     companion object {
+        private const val EXTRA_REMINDER = "com.stickly.app.reminder"
+        private const val MAX_NOTES = 10_000
         const val CHANNEL = "reminders"
         const val EXTRA_KEY = "com.stickly.app.content"
         private val RU: Locale = Locale.forLanguageTag("ru")

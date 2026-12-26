@@ -4,10 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import com.stickly.app.platform.AndroidReminderPlatform
-import com.stickly.app.platform.EngineSnapshotSource
 import com.stickly.app.platform.NotificationActions
-import com.stickly.app.platform.ReminderCommands
-import com.stickly.app.platform.ServiceCommands
 import com.stickly.app.platform.WakeScheduler
 import com.stickly.core.data.ReminderRepository
 import com.stickly.core.data.createReminderRepository
@@ -22,9 +19,8 @@ import kotlinx.coroutines.launch
 class AppGraph(
     val service: ReminderService,
     platform: AndroidReminderPlatform,
-    val commands: ReminderCommands = ServiceCommands(service),
 ) {
-    val actions = NotificationActions(commands, platform::markDismissed)
+    val actions = NotificationActions(service, platform::markDismissed)
 }
 
 /**
@@ -37,9 +33,7 @@ open class SticklyApplication : Application() {
     val graph: AppGraph by lazy { createGraph() }
 
     protected open fun createGraph(): AppGraph {
-        val platform = AndroidReminderPlatform(
-            this, EngineSnapshotSource { id, e -> Log.e(TAG, "Не удалось рассчитать напоминание $id", e) },
-        )
+        val platform = AndroidReminderPlatform(this)
         return AppGraph(ReminderService(createRepository(this), platform), platform)
     }
 
@@ -50,7 +44,7 @@ open class SticklyApplication : Application() {
     fun resync() {
         scope.launch {
             try {
-                graph.commands.resync()
+                graph.service.resync()
             } catch (e: Exception) {
                 Log.e(TAG, "Не удалось синхронизировать шторку", e)
                 watch()

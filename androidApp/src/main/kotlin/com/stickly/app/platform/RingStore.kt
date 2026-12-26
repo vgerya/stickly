@@ -1,6 +1,7 @@
 package com.stickly.app.platform
 
 import android.content.Context
+import com.stickly.core.shade.RingState
 import androidx.core.content.edit
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
@@ -27,17 +28,19 @@ class RingStore(context: Context) {
 
     private fun encode(s: RingState) = listOf(
         s.occurrence.toString(), s.snoozedUntil?.toString().orEmpty(), if (s.pinned) "1" else "0",
+        if (s.eventPassed) "1" else "0",
         s.missingSince?.toString().orEmpty(), s.schedule,
     ).joinToString("|")
 
     private fun decode(raw: String): RingState? = runCatching {
-        val p = raw.split("|", limit = 5)
+        val p = raw.split("|", limit = 6)
         RingState(
             occurrence = LocalDateTime.parse(p[0]),
             snoozedUntil = p[1].ifEmpty { null }?.let(Instant::parse),
             pinned = p[2] == "1",
-            missingSince = p[3].ifEmpty { null }?.let(Instant::parse),
-            schedule = p[4],
+            eventPassed = p[3] == "1",
+            missingSince = p[4].ifEmpty { null }?.let(Instant::parse),
+            schedule = p[5],
         )
     }.getOrNull()
 }
