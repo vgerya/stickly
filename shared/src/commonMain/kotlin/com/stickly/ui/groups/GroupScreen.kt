@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,7 @@ import com.stickly.ui.list.ReminderListState
 import com.stickly.ui.list.sections
 import com.stickly.ui.screenSidePadding
 import com.stickly.ui.theme.SticklySpacing
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -61,7 +63,15 @@ fun GroupScreen(
     val folder = state?.folder(folderId)
     // Группу удалили (здесь или раньше) — показывать нечего.
     val gone = state != null && folderId != null && folder == null
-    LaunchedEffect(gone) { if (gone) onBack() }
+    // Только что созданной группы в списке может ещё не быть: закрываемся сразу, лишь если уже её видели.
+    var seen by remember(folderId) { mutableStateOf(false) }
+    if (folder != null && !seen) SideEffect { seen = true }
+    LaunchedEffect(gone) {
+        if (gone) {
+            if (!seen) delay(2_000)
+            onBack()
+        }
+    }
     val own = remember(state, folderId) { state?.inFolder(folderId) }
     var showDone by rememberSaveable { mutableStateOf(false) }
 
