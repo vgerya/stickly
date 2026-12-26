@@ -19,8 +19,8 @@ internal sealed interface Overlay {
     data class Settings(override val key: Int) : Overlay
 }
 
-/** Лист поверх любого экрана. */
-internal data class Sheet(val kind: Kind, val reminderId: Long) {
+/** Лист поверх любого экрана. [editorKey] — редактор, из которого его открыли: после выбора он закроется. */
+internal data class Sheet(val kind: Kind, val reminderId: Long, val editorKey: Int? = null) {
     enum class Kind { ACTIONS, SNOOZE }
 }
 
@@ -56,7 +56,7 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
                 buildList {
                     add(nav.tab.name)
                     add(nav.lastKey.toString())
-                    add(nav.sheet?.let { "${it.kind.name}:${it.reminderId}" }.orEmpty())
+                    add(nav.sheet?.let { "${it.kind.name}:${it.reminderId}:${it.editorKey ?: ""}" }.orEmpty())
                     nav.stack.forEach {
                         add(when (it) {
                             is Overlay.Settings -> "S:${it.key}"
@@ -70,7 +70,9 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
                 Navigator(
                     tab = Tab.valueOf(parts[0]),
                     lastKey = parts[1].toInt(),
-                    sheet = parts[2].takeIf { it.isNotEmpty() }?.split(":")?.let { (kind, id) -> Sheet(Sheet.Kind.valueOf(kind), id.toLong()) },
+                    sheet = parts[2].takeIf { it.isNotEmpty() }?.split(":")?.let { (kind, id, editor) ->
+                        Sheet(Sheet.Kind.valueOf(kind), id.toLong(), editor.toIntOrNull())
+                    },
                     stack = parts.drop(3).map { item ->
                         val p = item.split(":")
                         if (p[0] == "S") Overlay.Settings(p[1].toInt())
