@@ -51,14 +51,15 @@ class EngineSnapshotSource(private val onError: (Long, Throwable) -> Unit = { _,
                     wakes += trigger
                     continue
                 }
-                val latest = latestDue(reminder, next, now, zone)
+                val piled = piledUp(reminder, next, now, zone)
+                val latest = piled.lastOrNull()?.let { LocalDateTime(it, reminder.time) } ?: next
                 val eventAt = latest.toInstant(zone)
                 pinned += PinnedItem(
                     reminder = reminder,
                     occurrence = latest,
                     eventAt = eventAt,
                     pinnedAt = maxOf(trigger, eventAt - reminder.leadMinutes.minutes),
-                    dueCount = ReminderEngine.dueCount(reminder, now, zone).coerceAtLeast(1),
+                    dueCount = 1 + piled.size,
                 )
                 // Висящее обновляем, когда наступит само событие и когда подойдёт следующее повторение.
                 wakes += eventAt
@@ -72,14 +73,16 @@ class EngineSnapshotSource(private val onError: (Long, Throwable) -> Unit = { _,
         return ShadeSnapshot(pinned, wakes.filter { it > now }.minOrNull(), unresolved)
     }
 
-    private fun latestDue(reminder: Reminder, next: LocalDateTime, now: Instant, zone: TimeZone): LocalDateTime {
-        if (reminder.recurrence == null) return next
+    /**
+     * Повторения после [next], которым уже пора висеть. В отличие от ReminderEngine.dueCount учитывает leadMinutes:
+     * заблаговременное закрепление нового повторения поверх просроченного тоже должно быть видно и слышно.
+     */
+    private fun piledUp(reminder: Reminder, next: LocalDateTime, now: Instant, zone: TimeZone): List<LocalDate> {
+        if (reminder.recurrence == null) return emptyList()
         val horizon = (now + reminder.leadMinutes.minutes).toLocalDateTime(zone).date
-        if (horizon <= next.date) return next
+        if (horizon <= next.date) return emptyList()
         return OccurrenceCalculator.between(reminder.startDate, reminder.recurrence, next.date, horizon)
-            .lastOrNull { it > next.date && reminder.triggerOf(it, zone) <= now }
-            ?.let { LocalDateTime(it, reminder.time) }
-            ?: next
+            .filter { it > next.date && reminder.triggerOf(it, zone) <= now }
     }
 
     private fun Reminder.triggerOf(date: LocalDate, zone: TimeZone): Instant =
