@@ -50,6 +50,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.androidx.core)
     implementation(libs.coroutines.android)
+    testImplementation(compose.materialIconsExtended)
     testImplementation(libs.junit)
     testImplementation(kotlin("test"))
     testImplementation(libs.robolectric)

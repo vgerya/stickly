@@ -1,0 +1,210 @@
+package com.stickly.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.stickly.core.model.ReminderColor
+import com.stickly.res.Res
+import com.stickly.res.action_done
+import com.stickly.res.action_restore
+import com.stickly.res.action_snooze
+import com.stickly.res.state_done
+import com.stickly.res.state_overdue
+import com.stickly.res.state_pinned
+import com.stickly.res.state_snoozed
+import com.stickly.res.state_upcoming
+import com.stickly.ui.theme.SticklyShapes
+import com.stickly.ui.theme.SticklyTheme
+import org.jetbrains.compose.resources.stringResource
+
+/** PINNED и OVERDUE — «висит»: цветной листок с булавкой. Остальные — спокойный остров. */
+enum class ReminderCardState { PINNED, OVERDUE, UPCOMING, SNOOZED, DONE }
+
+/**
+ * Карточка напоминания во всю ширину.
+ *
+ * @param timeText готовая строка: «Сегодня, 09:00», «Отложено до 19:00».
+ * @param repeatText «Каждый день» или null, если разовое.
+ * @param missedText «Пропущено: 3»; показывается только в OVERDUE.
+ * @param onDone, onSnooze кнопки у висящих; у UPCOMING/SNOOZED доступны TalkBack как действия.
+ * @param onRestore кнопка «Вернуть» у DONE.
+ */
+@Composable
+fun ReminderCard(
+    title: String,
+    timeText: String,
+    state: ReminderCardState,
+    color: ReminderColor,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    notes: String? = null,
+    repeatText: String? = null,
+    missedText: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onDone: (() -> Unit)? = null,
+    onSnooze: (() -> Unit)? = null,
+    onRestore: (() -> Unit)? = null,
+) {
+    val doneLabel = stringResource(Res.string.action_done)
+    val snoozeLabel = stringResource(Res.string.action_snooze)
+    val stateText = stringResource(
+        when (state) {
+            ReminderCardState.PINNED -> Res.string.state_pinned
+            ReminderCardState.OVERDUE -> Res.string.state_overdue
+            ReminderCardState.UPCOMING -> Res.string.state_upcoming
+            ReminderCardState.SNOOZED -> Res.string.state_snoozed
+            ReminderCardState.DONE -> Res.string.state_done
+        },
+    )
+    val pinned = state == ReminderCardState.PINNED || state == ReminderCardState.OVERDUE
+    val interaction = Modifier
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        .semantics {
+            stateDescription = stateText
+            if (state != ReminderCardState.DONE) customActions = listOfNotNull(
+                onDone?.let { CustomAccessibilityAction(doneLabel) { it(); true } },
+                onSnooze?.let { CustomAccessibilityAction(snoozeLabel) { it(); true } },
+            )
+        }
+    if (pinned) {
+        PinnedCard(title, timeText, color, interaction, modifier, notes, repeatText,
+            missedText.takeIf { state == ReminderCardState.OVERDUE }, onDone, onSnooze, doneLabel, snoozeLabel)
+    } else {
+        QuietCard(title, timeText, state, color, interaction, modifier, notes, repeatText, onRestore)
+    }
+}
+
+@Composable
+private fun PinnedCard(
+    title: String, timeText: String, color: ReminderColor, interaction: Modifier, modifier: Modifier,
+    notes: String?, repeatText: String?, missedText: String?,
+    onDone: (() -> Unit)?, onSnooze: (() -> Unit)?, doneLabel: String, snoozeLabel: String,
+) {
+    val label = SticklyTheme.colors.label(color)
+    val type = MaterialTheme.typography
+    Box(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(top = 9.dp).fillMaxWidth().clip(SticklyShapes.island).background(label.container)
+                .then(interaction).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(timeText, style = type.labelLarge, color = label.onContainer)
+                if (missedText != null) MissedBadge(missedText)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(title, style = type.titleLarge, color = label.onContainer, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (!notes.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(notes, style = type.bodyMedium, color = label.onContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (repeatText != null) {
+                Spacer(Modifier.height(8.dp))
+                RepeatLine(repeatText, label.onContainer)
+            }
+            if (onDone != null || onSnooze != null) {
+                Spacer(Modifier.height(16.dp))
+                AdaptiveButtonRow {
+                    if (onDone != null) PillButton(doneLabel, onDone, label.onContainer, label.container, icon = Icons.Rounded.Check)
+                    if (onSnooze != null) PillButton(
+                        snoozeLabel, onSnooze, label.onContainer.copy(alpha = 0.10f), label.onContainer, icon = Icons.Rounded.Snooze,
+                    )
+                }
+            }
+        }
+        PinHead(Modifier.align(Alignment.TopCenter))
+    }
+}
+
+@Composable
+private fun QuietCard(
+    title: String, timeText: String, state: ReminderCardState, color: ReminderColor, interaction: Modifier,
+    modifier: Modifier, notes: String?, repeatText: String?, onRestore: (() -> Unit)?,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val done = state == ReminderCardState.DONE
+    Row(
+        modifier.fillMaxWidth().clip(SticklyShapes.island).background(SticklyTheme.colors.island)
+            .then(interaction).heightIn(min = 76.dp).padding(start = 18.dp, end = if (done && onRestore != null) 6.dp else 20.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NoteBadge(
+            color,
+            when (state) {
+                ReminderCardState.SNOOZED -> Icons.Rounded.Snooze
+                ReminderCardState.DONE -> Icons.Rounded.Check
+                else -> Icons.Rounded.Schedule
+            },
+            muted = done,
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title, style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = if (done) scheme.onSurfaceVariant else scheme.onSurface,
+                textDecoration = if (done) TextDecoration.LineThrough else null,
+            )
+            Text(timeText, style = type.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            if (!notes.isNullOrBlank() && !done) {
+                Text(notes, style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (repeatText != null && !done) RepeatLine(repeatText, scheme.onSurfaceVariant, Modifier.padding(top = 4.dp))
+        }
+        if (done && onRestore != null) {
+            SticklyButton(stringResource(Res.string.action_restore), onRestore, style = SticklyButtonStyle.TEXT)
+        }
+    }
+}
+
+@Composable
+private fun RepeatLine(text: String, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Repeat, null, Modifier.size(16.dp), tint = color)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+    }
+}
+
+@Composable
+private fun MissedBadge(text: String) {
+    Text(
+        text,
+        Modifier.clip(SticklyShapes.pill).background(SticklyTheme.colors.badge).padding(horizontal = 10.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelMedium, color = SticklyTheme.colors.onBadge,
+    )
+}
