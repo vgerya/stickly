@@ -10,7 +10,9 @@ import androidx.annotation.RequiresApi
 import androidx.core.widget.RemoteViewsCompat
 import com.stickly.app.R
 import com.stickly.app.platform.Intents
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
+import com.stickly.core.shade.FreshestFirst
 import com.stickly.core.shade.PinnedItem
 import com.stickly.core.widget.UpcomingItem
 import com.stickly.core.widget.WidgetContent
@@ -47,10 +49,16 @@ enum class WidgetForm(val minWidth: Float, val minHeight: Float) {
 }
 
 /** Превращает [WidgetContent] в RemoteViews. Состояния не хранит. */
-class WidgetRenderer(private val context: Context, now: Instant, private val zone: TimeZone) {
+class WidgetRenderer(
+    private val context: Context,
+    now: Instant,
+    private val zone: TimeZone,
+    /** Только что закрытые: вместо них — строка «Выполнено · Отменить». */
+    private val offers: List<UndoOffer> = emptyList(),
+) {
     private val today: LocalDate = now.toLocalDateTime(zone).date
 
-    /** Android 12+: лаунчер сам выберет вариант под текущий размер, перерисовывать при растягивании не нужно. */
+    /** Android 12L+, см. [launcherPicksForm]: лаунчер сам выберет вариант под текущий размер, перерисовывать при растягивании не нужно. */
     @RequiresApi(Build.VERSION_CODES.S)
     fun responsive(widgetId: Int, content: WidgetContent): RemoteViews = RemoteViews(
         WidgetForm.entries.associate { SizeF(it.minWidth, it.minHeight) to render(widgetId, content, it) },
@@ -88,7 +96,7 @@ class WidgetRenderer(private val context: Context, now: Instant, private val zon
         views.setOnClickPendingIntent(R.id.widget_header, Intents.activity(context, null))
         views.setOnClickPendingIntent(R.id.widget_add, Intents.activity(context, DeepLink.New(folder?.id)))
 
-        val empty = content.pinned.isEmpty() && content.upcoming.isEmpty()
+        val empty = content.pinned.isEmpty() && content.upcoming.isEmpty() && offersFor(folder).isEmpty()
         views.setViewVisibility(R.id.widget_list, if (empty) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.widget_empty, if (empty) View.VISIBLE else View.GONE)
         views.setPendingIntentTemplate(R.id.widget_list, Intents.widgetRow(context))
@@ -101,9 +109,16 @@ class WidgetRenderer(private val context: Context, now: Instant, private val zon
         val pinned = content.pinned.take(MAX_ROWS)
         val upcoming = content.upcoming.take(MAX_ROWS - pinned.size)
         // Множитель и знак разводят id висящих, ближайших и служебных строк.
-        pinned.forEach { items.addItem(it.reminder.id * 2, pinnedRow(it, wide)) }
+        val offers = offersFor(content.folder)
+        // Закрытое остаётся на своём месте: соседние строки не прыгают под палец.
+        (pinned.map { it to false } + offers.map { it.item to true })
+            .sortedWith { a, b -> FreshestFirst.compare(a.first, b.first) }
+            .forEach { (item, done) ->
+                if (done) items.addItem(-item.reminder.id * 2 - 5, doneRow(item.reminder, wide))
+                else items.addItem(item.reminder.id * 2, pinnedRow(item, wide))
+            }
         if (upcoming.isNotEmpty()) {
-            if (pinned.isNotEmpty()) items.addItem(ID_SECTION, section())
+            if (pinned.isNotEmpty() || offers.isNotEmpty()) items.addItem(ID_SECTION, section())
             upcoming.forEach { items.addItem(it.reminder.id * 2 + 1, upcomingRow(it, wide)) }
         }
         val hidden = content.pinned.size + content.upcoming.size - pinned.size - upcoming.size
@@ -146,6 +161,21 @@ class WidgetRenderer(private val context: Context, now: Instant, private val zon
             setOnClickFillInIntent(R.id.widget_row, Intents.fillOpen(item.reminder.id))
         }
 
+    private fun offersFor(folder: Folder?): List<UndoOffer> =
+        offers.filter { folder == null || it.item.reminder.folderId == folder.id }
+
+    /** В узком виджете кнопке не хватает места рядом с названием, поэтому «Отменить» — вся строка. */
+    private fun doneRow(reminder: Reminder, wide: Boolean) = RemoteViews(
+        context.packageName, if (wide) R.layout.widget_row_done else R.layout.widget_row_done_narrow,
+    ).apply {
+        if (wide) {
+            setTextViewText(R.id.widget_title, titleOf(reminder))
+            setOnClickFillInIntent(R.id.widget_row, Intents.fillOpen(reminder.id))
+        }
+        setContentDescription(R.id.widget_undo, undoDescription(reminder))
+        setOnClickFillInIntent(R.id.widget_undo, Intents.fillUndo(reminder))
+    }
+
     private fun section() = RemoteViews(context.packageName, R.layout.widget_row_section).apply {
         setTextViewText(R.id.widget_section, context.getString(R.string.widget_section_upcoming))
     }
@@ -158,11 +188,22 @@ class WidgetRenderer(private val context: Context, now: Instant, private val zon
     /** Одно напоминание во весь виджет: висящее — цветной листок с галочкой, иначе ближайшее и «+». */
     private fun single(content: WidgetContent, wide: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_single)
+        val done = offersFor(content.folder).maxByOrNull { it.doneAt }?.item?.reminder
         val pinned = content.pinned.firstOrNull()
         val upcoming = content.upcoming.firstOrNull()
         val background = android.R.id.background
         if (!wide) views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 14f)
-        if (pinned != null) {
+        if (done != null) {
+            views.setInt(background, "setBackgroundResource", R.drawable.widget_single_island)
+            views.setTextViewText(R.id.widget_title, if (wide) titleOf(done) else context.getString(R.string.action_done))
+            views.ink(R.id.widget_title, R.color.widget_text)
+            views.ink(R.id.widget_time, R.color.widget_text_muted)
+            views.setTextViewText(R.id.widget_time, context.getString(R.string.action_done))
+            views.setImageViewResource(R.id.widget_done_icon, R.drawable.widget_undo)
+            views.setContentDescription(R.id.widget_done, undoDescription(done))
+            views.setOnClickPendingIntent(R.id.widget_done, Intents.broadcast(context, Intents.WIDGET_UNDO, done))
+            views.setOnClickPendingIntent(R.id.widget_row, Intents.activity(context, DeepLink.Open(done.id)))
+        } else if (pinned != null) {
             val reminder = pinned.reminder
             val note = noteOf(reminder.color)
             views.setInt(background, "setBackgroundResource", note.single)
@@ -176,7 +217,7 @@ class WidgetRenderer(private val context: Context, now: Instant, private val zon
             )
             views.setImageViewResource(R.id.widget_done_icon, note.check)
             views.setContentDescription(R.id.widget_done, doneDescription(reminder))
-            views.setOnClickPendingIntent(R.id.widget_done, Intents.broadcast(context, Intents.DONE, reminder))
+            views.setOnClickPendingIntent(R.id.widget_done, Intents.broadcast(context, Intents.WIDGET_DONE, reminder))
             views.setOnClickPendingIntent(R.id.widget_row, Intents.activity(context, DeepLink.Open(reminder.id)))
         } else {
             views.setInt(background, "setBackgroundResource", R.drawable.widget_single_island)
@@ -194,7 +235,7 @@ class WidgetRenderer(private val context: Context, now: Instant, private val zon
             )
         }
         views.setViewVisibility(
-            R.id.widget_time, if (wide && (pinned != null || upcoming != null)) View.VISIBLE else View.GONE,
+            R.id.widget_time, if (wide && (done != null || pinned != null || upcoming != null)) View.VISIBLE else View.GONE,
         )
         return views
     }
@@ -212,6 +253,9 @@ class WidgetRenderer(private val context: Context, now: Instant, private val zon
 
     private fun doneDescription(reminder: Reminder) =
         context.getString(R.string.widget_done_description, titleOf(reminder))
+
+    private fun undoDescription(reminder: Reminder) =
+        context.getString(R.string.widget_undo_description, titleOf(reminder))
 
     private fun timeOf(item: UpcomingItem) = timeOf(
         item.at.toLocalDateTime(zone),
@@ -235,7 +279,7 @@ class WidgetRenderer(private val context: Context, now: Instant, private val zon
         /** RemoteViews едут через binder (≈1 МБ на всё), причём сразу в двух вариантах размера. */
         const val MAX_ROWS = 25
         private const val MAX_TITLE = 120
-        private const val ROW_TYPES = 4
+        private const val ROW_TYPES = 5
         private const val ID_SECTION = -2L
         private const val ID_MORE = -3L
         private val RU: Locale = Locale.forLanguageTag("ru")

@@ -12,6 +12,7 @@ import com.stickly.app.receiver.AlarmReceiver
 import com.stickly.app.widget.WidgetClickActivity
 import com.stickly.core.model.Reminder
 import com.stickly.ui.DeepLink
+import kotlinx.datetime.LocalDateTime
 
 /**
  * Все Intent приложения. PendingIntent различаются действием и data (stickly://reminder/42), а не extras:
@@ -20,12 +21,16 @@ import com.stickly.ui.DeepLink
 object Intents {
     const val DONE = "com.stickly.app.action.DONE"
     const val PLUS_HOUR = "com.stickly.app.action.PLUS_HOUR"
+    /** Галочка виджета: то же «Выполнено», но с предложением отменить. */
+    const val WIDGET_DONE = "com.stickly.app.action.WIDGET_DONE"
+    const val WIDGET_UNDO = "com.stickly.app.action.WIDGET_UNDO"
     const val DISMISSED = "com.stickly.app.action.DISMISSED"
     const val WAKE = "com.stickly.app.action.WAKE"
     const val SAFETY = "com.stickly.app.action.SAFETY"
     private const val OPEN = "com.stickly.app.action.OPEN"
     private const val SNOOZE = "com.stickly.app.action.SNOOZE"
     private const val NEW = "com.stickly.app.action.NEW"
+    private val WIDGET_ACTIONS = setOf(WIDGET_DONE, WIDGET_UNDO)
     private const val EXTRA_TOKEN = "token"
     private const val EXTRA_CONTENT = "content"
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -42,6 +47,10 @@ object Intents {
 
     /** Состояние, для которого нарисована кнопка: защищает от двойного нажатия и устаревших уведомлений. */
     fun tokenOf(reminder: Reminder): String = "${reminder.next}|${reminder.snoozedUntil}"
+
+    /** Какое повторение видел пользователь, когда нажимал. */
+    fun occurrence(token: String?): LocalDateTime? =
+        token?.substringBefore('|')?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
 
     /** Слепок уведомления, лежащий в его deleteIntent: вернуть смахнутое можно, не дожидаясь базы. */
     fun content(intent: Intent): Bundle? = intent.getBundleExtra(EXTRA_CONTENT)
@@ -89,7 +98,7 @@ object Intents {
     }
 
     /**
-     * Общий шаблон строк виджета. Он обязан быть изменяемым: лаунчер дописывает в него [fillOpen] или [fillDone].
+     * Общий шаблон строк виджета. Он обязан быть изменяемым: лаунчер дописывает в него [fillOpen], [fillDone] или [fillUndo].
      * Поэтому компонент задан явно и закрыт для других приложений, а действие и data пусты — их заполнит строка.
      */
     fun widgetRow(context: Context): PendingIntent = PendingIntent.getActivity(
@@ -102,11 +111,13 @@ object Intents {
 
     fun fillMain(): Intent = Intent(Intent.ACTION_MAIN)
     fun fillOpen(reminderId: Long): Intent = Intent(OPEN).setData(uri(reminderId))
-    fun fillDone(reminder: Reminder): Intent =
-        Intent(DONE).setData(uri(reminder.id)).putExtra(EXTRA_TOKEN, tokenOf(reminder))
+    fun fillDone(reminder: Reminder): Intent = fillAction(WIDGET_DONE, reminder)
+    fun fillUndo(reminder: Reminder): Intent = fillAction(WIDGET_UNDO, reminder)
+    private fun fillAction(action: String, reminder: Reminder) =
+        Intent(action).setData(uri(reminder.id)).putExtra(EXTRA_TOKEN, tokenOf(reminder))
 
-    /** Нажатие «Выполнено» в списке виджета — тот же broadcast, что у кнопки в шторке. */
-    fun doneBroadcast(context: Context, click: Intent): Intent =
-        Intent(context, ActionReceiver::class.java).setAction(DONE).setData(click.data)
+    /** Действие из списка виджета — в тот же приёмник, что и кнопки шторки. null — это не действие, а открытие. */
+    fun widgetBroadcast(context: Context, click: Intent): Intent? = if (click.action !in WIDGET_ACTIONS) null else
+        Intent(context, ActionReceiver::class.java).setAction(click.action).setData(click.data)
             .putExtra(EXTRA_TOKEN, token(click)).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
 }
