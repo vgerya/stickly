@@ -58,13 +58,14 @@ class MainActivityTest {
         assertEquals(1, app.getSystemService(NotificationManager::class.java).activeNotifications.size)
     }
 
-    @Test fun `разрешение спрашиваем один раз`() {
-        val first = controller(null).setup()
+    @Test fun `системный запрос не закрывает собой объяснение, его вызывает кнопка`() {
+        val activity = controller(null).setup().get()
+        assertNull(shadowOf(activity).lastRequestedPermission)
+        assertTrue(activity.requestNotifications())
         assertEquals(
             listOf(Manifest.permission.POST_NOTIFICATIONS),
-            shadowOf(first.get()).lastRequestedPermission?.requestedPermissions?.toList(),
+            shadowOf(activity).lastRequestedPermission?.requestedPermissions?.toList(),
         )
-        assertNull(shadowOf(controller(null).setup().get()).lastRequestedPermission)
     }
 
     @Test fun `проблемы надёжности находятся и ведут в настройки`() {

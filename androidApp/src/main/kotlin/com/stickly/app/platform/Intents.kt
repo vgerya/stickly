@@ -50,7 +50,10 @@ object Intents {
 
     fun alarm(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
         context, if (action == SAFETY) 1 else 0,
-        Intent(context, AlarmReceiver::class.java).setAction(action).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+        // Срочному broadcast система даёт 10 секунд вместе с холодным стартом, потом убивает процесс.
+        // Страховочный — обычный (60 секунд): он должен справиться там, где срочный не успел.
+        Intent(context, AlarmReceiver::class.java).setAction(action)
+            .addFlags(if (action == SAFETY) 0 else Intent.FLAG_RECEIVER_FOREGROUND),
         FLAGS,
     )
 

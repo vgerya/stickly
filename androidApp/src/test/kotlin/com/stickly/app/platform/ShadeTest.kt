@@ -262,9 +262,22 @@ class ShadeTest {
 
     @Test fun `когда ничего не висит, сверка редкая и не мешает основному будильнику`() {
         put(reminder(1, LocalDateTime(2026, 3, 10, 13, 0)))
-        assertEquals((app.clock.now + 12.hours).toEpochMilliseconds(), safety().triggerAtMs)
+        // Срок через час, страховка — сразу после него.
+        assertEquals((app.clock.now + 1.hours + 2.minutes).toEpochMilliseconds(), safety().triggerAtMs)
         assertEquals(1, wakes().size)
         assertNotEquals(wakes().single().operation, safety().operation)
+        put(reminder(1, LocalDateTime(2026, 3, 15, 13, 0)))
+        assertEquals((app.clock.now + 12.hours).toEpochMilliseconds(), safety().triggerAtMs)
+    }
+
+    @Test fun `процесс убили посреди обработки — сверка повторится через две минуты и с запасом времени`() {
+        put(reminder(1))
+        app.retrySoon() // приёмник делает это до любой работы
+        assertTrue(safety().triggerAtMs <= System.currentTimeMillis() + 2.minutes.inWholeMilliseconds)
+        // Срочному broadcast система даёт 10 секунд вместе с холодным стартом: страховка не должна быть срочной.
+        assertEquals(0, shadowOf(safety().operation).savedIntent.flags and Intent.FLAG_RECEIVER_FOREGROUND)
+        safety().operation!!.fire()
+        assertEquals((app.clock.now + 15.minutes).toEpochMilliseconds(), safety().triggerAtMs)
     }
 
     @Test fun `сбой базы не снимает висящее ни в одном приёмнике`() {
