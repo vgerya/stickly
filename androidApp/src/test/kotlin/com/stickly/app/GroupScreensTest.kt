@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -65,13 +66,13 @@ class GroupScreensTest {
     private val clock = object : Clock { override fun now(): Instant = now }
     private lateinit var repo: FakeReminderRepository
     private var link by mutableStateOf<DeepLink?>(null)
-    private var widgetRequests = 0
+    private val widgetRequests = mutableListOf<Long?>()
     private var canAddWidget = false
     private val bridge = object : PlatformBridge {
         override fun reliabilityIssues() = emptyList<ReliabilityIssue>()
         override fun fix(issue: ReliabilityIssue) = Unit
         override val canAddWidget get() = this@GroupScreensTest.canAddWidget
-        override fun addWidget() { widgetRequests++ }
+        override fun addWidget(folderId: Long?) { widgetRequests += folderId }
     }
 
     @Before fun resources() = initComposeResources()
@@ -312,9 +313,11 @@ class GroupScreensTest {
     }
 
     @Test fun looseReminders() {
+        canAddWidget = true
         start(); openGroups()
         reveal("Без группы"); tap("Без группы")
         await("Поздравить маму")
+        rule.onNodeWithText("Виджет этой группы").assertDoesNotExist()
         rule.onNodeWithContentDescription("Удалить группу").assertDoesNotExist()
         rule.onNodeWithText("Добавить существующие").assertDoesNotExist()
     }
@@ -339,7 +342,7 @@ class GroupScreensTest {
         canAddWidget = true
         start(); press("Настройки"); shot("settings_widget_light")
         tap("Добавить виджет")
-        assertEquals(1, widgetRequests)
+        assertEquals(listOf<Long?>(null), widgetRequests)
     }
 
     private fun awaitSpoken(part: String) =
@@ -429,5 +432,49 @@ class GroupScreensTest {
         tap("Сохранить")
         rule.waitUntil(5_000) { everything().size == 11 }
         assertEquals(listOf(11L, null), listOf("Лампочки", "Черновик").map { t -> everything().first { it.title == t }.folderId })
+    }
+
+    @Test fun widgetOfThisGroup() {
+        canAddWidget = true
+        start(); openGroups(); tap("Дом"); await("Полить цветы"); shot("group_widget_light")
+        reveal("Виджет этой группы"); tap("Виджет этой группы")
+        assertEquals(listOf<Long?>(11), widgetRequests)
+    }
+
+    @Test fun finishedGroupShowsDoneInsteadOfZero() {
+        start(FakeReminderRepository(listOf(reminder(1, "Сделано", "2026-12-20T09:00", ReminderColor.SKY, null, done = true)), folders = listOf(Folder(1, "Пустая"))))
+        openGroups("Пустая")
+        rule.onNodeWithText("Выполнено: 1", substring = true).assertExists()
+        rule.onAllNodesWithText("0").assertCountEquals(1) // только у пустой группы
+        shot("groups_done_light")
+    }
+
+    /** Система убила приложение с открытым новым редактором, а потом нажали «+» на виджете группы. */
+    private fun linkAfterRestore(draft: String?) {
+        repo = sample()
+        val service = ReminderService(repo, { }, clock) { zone }
+        val tester = StateRestorationTester(rule)
+        var restored = false
+        tester.setContent { SticklyApp(service, bridge, link ?: DeepLink.New(11).takeIf { restored }, { link = null; restored = false }) }
+        link = DeepLink.New(); await("Сохранить")
+        if (draft != null) nameField("Что не забыть?").performTextInput(draft)
+        rule.waitForIdle()
+        restored = true
+        tester.emulateSavedInstanceStateRestore()
+        await("Дом")
+    }
+
+    @Test fun linkAfterProcessDeathReplacesUntouchedEditor() {
+        linkAfterRestore(null)
+        press("Назад")
+        await("Сохранить", 0)
+    }
+
+    @Test fun linkAfterProcessDeathKeepsDraft() {
+        linkAfterRestore("Черновик")
+        rule.onNodeWithText("Черновик").assertDoesNotExist()
+        press("Назад")
+        await("Черновик")
+        rule.onNodeWithText("Без группы").assertExists()
     }
 }

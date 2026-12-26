@@ -43,6 +43,7 @@ import com.stickly.res.Res
 import com.stickly.res.groups_active
 import com.stickly.res.groups_count
 import com.stickly.res.groups_create
+import com.stickly.res.groups_done
 import com.stickly.res.groups_empty_text
 import com.stickly.res.groups_empty_title
 import com.stickly.res.groups_hanging
@@ -125,6 +126,8 @@ private fun GroupCard(group: GroupItem, today: LocalDate, onClick: () -> Unit, m
                 TitlesLine(Res.string.groups_others, group.others, scheme.onSurfaceVariant, type.bodySmall)
             }
         }
+        // Всё выполнено — об этом говорит строка, а «0» рядом только сбивал бы.
+        if (group.active == 0 && group.done > 0) return@Row
         Spacer(Modifier.width(SticklySpacing.m))
         val spoken = pluralStringResource(Res.plurals.groups_active, group.active, group.active)
         Text(
@@ -149,8 +152,12 @@ private fun NextLine(group: GroupItem, today: LocalDate, oneLine: Boolean) {
     val title = group.nextTitle
     val at = group.nextAt
     if (title == null || at == null) {
-        val text = if (group.active == 0 && group.done == 0) Res.string.groups_is_empty else Res.string.groups_no_next
-        Text(stringResource(text), style = style, color = scheme.onSurfaceVariant)
+        val text = when {
+            group.active > 0 -> stringResource(Res.string.groups_no_next)
+            group.done > 0 -> stringResource(Res.string.groups_done, group.done)
+            else -> stringResource(Res.string.groups_is_empty)
+        }
+        Text(text, style = style, color = scheme.onSurfaceVariant)
         return
     }
     val time = occurrenceText(at, today, group.nextAllDay)

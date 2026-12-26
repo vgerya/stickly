@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import com.stickly.res.group_delete
 import com.stickly.res.group_edit
 import com.stickly.res.group_empty_text
 import com.stickly.res.group_empty_title
+import com.stickly.res.group_widget
 import com.stickly.res.groups_active
 import com.stickly.res.groups_none
 import com.stickly.res.list_clear_title
@@ -36,6 +38,7 @@ import com.stickly.ui.components.EmptyIllustration
 import com.stickly.ui.components.EmptyState
 import com.stickly.ui.components.HeaderAction
 import com.stickly.ui.components.Island
+import com.stickly.ui.components.IslandDivider
 import com.stickly.ui.components.LargeTitleScaffold
 import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.SticklyFab
@@ -52,6 +55,8 @@ import org.jetbrains.compose.resources.stringResource
 fun GroupScreen(
     state: ReminderListState?, folderId: Long?, actions: ListActions,
     onBack: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onAddExisting: () -> Unit,
+    /** null — лаунчер не умеет закреплять виджеты. */
+    onAddWidget: (() -> Unit)? = null,
 ) {
     val folder = state?.folder(folderId)
     // Группу удалили (здесь или раньше) — показывать нечего.
@@ -100,6 +105,10 @@ fun GroupScreen(
             if (folder != null) item(key = "add", contentType = "add") {
                 Island(Modifier.padding(top = SticklySpacing.m).animateItem()) {
                     SettingRow(stringResource(Res.string.group_add_existing), icon = Icons.AutoMirrored.Rounded.PlaylistAdd, onClick = onAddExisting)
+                    if (onAddWidget != null) {
+                        IslandDivider()
+                        SettingRow(stringResource(Res.string.group_widget), icon = Icons.Rounded.Widgets, onClick = onAddWidget)
+                    }
                 }
             }
         }

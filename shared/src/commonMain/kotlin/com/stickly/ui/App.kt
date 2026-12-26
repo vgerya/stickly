@@ -215,7 +215,7 @@ private fun Screens(
             CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                 when (top) {
                     is Overlay.Settings -> SettingsScreen(
-                        issues, bridge.appVersion, bridge::fix, { close(top.key) }, onAddWidget = if (bridge.canAddWidget) bridge::addWidget else null,
+                        issues, bridge.appVersion, bridge::fix, { close(top.key) }, onAddWidget = if (bridge.canAddWidget) ({ bridge.addWidget() }) else null,
                     )
                     is Overlay.Group -> GroupScreen(
                         list, top.folderId, listActions(vm, nav, bridge, top.folderId),
@@ -223,6 +223,7 @@ private fun Screens(
                         onEdit = { top.folderId?.let { nav.sheet = Sheet(Sheet.Kind.GROUP_EDIT, it) } },
                         onDelete = { top.folderId?.let(vm::deleteFolder) },
                         onAddExisting = { top.folderId?.let { nav.sheet = Sheet(Sheet.Kind.GROUP_ADD, it) } },
+                        onAddWidget = if (bridge.canAddWidget) ({ bridge.addWidget(top.folderId) }) else null,
                     )
                     is Overlay.Editor -> EditorScreen(
                         service, top.reminderId, top.date,

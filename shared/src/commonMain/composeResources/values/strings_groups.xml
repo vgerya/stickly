@@ -9,6 +9,7 @@
     <string name="groups_create">Создать группу</string>
     <string name="groups_next_spoken">Ближайшее: %1$s, %2$s</string>
     <string name="groups_no_next">Ближайших нет</string>
+    <string name="groups_done">Выполнено: %1$d</string>
     <string name="groups_is_empty">Пока пусто</string>
     <string name="groups_hanging">Висит: %1$s</string>
     <string name="groups_others">Ещё: %1$s</string>
@@ -22,6 +23,7 @@
     <string name="group_edit">Изменить группу</string>
     <string name="group_delete">Удалить группу</string>
     <string name="group_add_existing">Добавить существующие</string>
+    <string name="group_widget">Виджет этой группы</string>
     <string name="group_empty_title">В группе пока пусто</string>
     <string name="group_empty_text">Создайте напоминание или перенесите сюда те, что уже есть.</string>
     <string name="group_clear_text">Новых напоминаний в группе нет.</string>
