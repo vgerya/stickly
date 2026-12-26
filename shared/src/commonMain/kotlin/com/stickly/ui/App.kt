@@ -92,6 +92,10 @@ interface PlatformBridge {
 
     /** Версия для «О приложении»; null — не показывать. */
     val appVersion: String? get() = null
+
+    /** Умеет ли главный экран добавлять виджет по просьбе приложения. */
+    val canAddWidget: Boolean get() = false
+    fun addWidget() {}
 }
 enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BATTERY_RESTRICTED }
 
@@ -99,7 +103,8 @@ enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BAT
 sealed interface DeepLink {
     data class Open(val reminderId: Long) : DeepLink
     data class Snooze(val reminderId: Long) : DeepLink
-    data object New : DeepLink
+    /** [folderId] — сразу в этой группе. */
+    data class New(val folderId: Long? = null) : DeepLink
 }
 
 @Composable
@@ -148,7 +153,7 @@ private suspend fun openDeepLink(link: DeepLink, service: ReminderService, nav: 
         nav.tab = Tab.LIST
     }
     when (link) {
-        DeepLink.New -> { nav.sheet = null; nav.openEditor(null) }
+        is DeepLink.New -> { nav.sheet = null; nav.openEditor(null) }
         is DeepLink.Open -> if (service.get(link.reminderId) != null) {
             nav.sheet = null
             nav.openEditor(link.reminderId)

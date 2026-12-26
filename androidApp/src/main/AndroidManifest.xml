@@ -35,6 +35,38 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Посредник для строк виджета, см. WidgetClickActivity. Своя пустая задача, чтобы не поднимать приложение. -->
+        <activity
+            android:name=".widget.WidgetClickActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Stickly.WidgetClick" />
+
+        <!-- Открыта: часть лаунчеров запускает настройку сама. Чужие id она отвергает. -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/widget_config_title"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Не directBootAware: до разблокировки виджетов нет, сразу после неё система пришлёт обновление. -->
+        <receiver
+            android:name=".widget.ReminderWidgetProvider"
+            android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+
         <!-- Все приёмники закрыты для других приложений; система доставляет им и так. -->
         <receiver
             android:name=".receiver.AlarmReceiver"

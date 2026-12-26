@@ -30,39 +30,42 @@ abstract class GraphReceiver : BroadcastReceiver() {
     /** Мгновенная часть на главном потоке, до базы. Обязана быть лёгкой. */
     protected open fun first(context: Context, intent: Intent) = Unit
 
-    final override fun onReceive(context: Context, intent: Intent) {
-        val app = context.applicationContext as SticklyApplication
-        // До любой работы: если процесс убьют или база не откроется, цепочка сверок не прервётся.
-        app.retrySoon()
-        val pending = goAsync()
-        runCatching { first(context, intent) }.onFailure { Log.e("Stickly", "Не удалось быстро вернуть уведомление", it) }
-        val work = app.scope.launch {
-            try {
-                app.graph.handle(intent)
-            } catch (e: Exception) {
-                Log.e("Stickly", "Не удалось обработать ${intent.action}", e)
-                app.watch()
-            }
-        }
-        app.scope.launch {
-            try {
-                withTimeoutOrNull(timeLeft()) { work.join() }
-            } finally {
-                pending?.finish()
-            }
-        }
-    }
+    final override fun onReceive(context: Context, intent: Intent) =
+        handleInGraph(context, intent.action, { first(context, intent) }) { handle(intent) }
+}
 
-    /** Система отсчитывает свои 10 секунд от отправки: холодный старт процесса уже съел часть. */
-    private fun timeLeft(): Long {
-        val age = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
-        return if (age < TIMEOUT_MS) maxOf(TIMEOUT_MS - age, MIN_TIMEOUT_MS) else TIMEOUT_MS
-    }
+private const val TIMEOUT_MS = 8_000L
+private const val MIN_TIMEOUT_MS = 500L
 
-    private companion object {
-        const val TIMEOUT_MS = 8_000L
-        const val MIN_TIMEOUT_MS = 500L
+internal fun BroadcastReceiver.handleInGraph(
+    context: Context, action: String?, first: () -> Unit = {}, handle: suspend AppGraph.() -> Unit,
+) {
+    val app = context.applicationContext as SticklyApplication
+    // До любой работы: если процесс убьют или база не откроется, цепочка сверок не прервётся.
+    app.retrySoon()
+    val pending: BroadcastReceiver.PendingResult? = goAsync()
+    runCatching(first).onFailure { Log.e("Stickly", "Не удалось быстро вернуть уведомление", it) }
+    val work = app.scope.launch {
+        try {
+            app.graph.handle()
+        } catch (e: Exception) {
+            Log.e("Stickly", "Не удалось обработать $action", e)
+            app.watch()
+        }
     }
+    app.scope.launch {
+        try {
+            withTimeoutOrNull(timeLeft()) { work.join() }
+        } finally {
+            pending?.finish()
+        }
+    }
+}
+
+/** Система отсчитывает свои 10 секунд от отправки: холодный старт процесса уже съел часть. */
+private fun timeLeft(): Long {
+    val age = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+    return if (age < TIMEOUT_MS) maxOf(TIMEOUT_MS - age, MIN_TIMEOUT_MS) else TIMEOUT_MS
 }
 
 /** Точный и страховочный будильники. */

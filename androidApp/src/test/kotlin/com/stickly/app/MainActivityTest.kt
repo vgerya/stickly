@@ -48,12 +48,12 @@ class MainActivityTest {
     }
 
     @Test fun `обработанная ссылка не срабатывает после пересоздания, необработанная сохраняется`() {
-        val c = controller(DeepLink.New).create()
+        val c = controller(DeepLink.New()).create()
         val pending = Bundle().also { c.saveInstanceState(it) }
-        assertEquals(DeepLink.New, launch(DeepLink.New, pending).get().deepLink)
+        assertEquals(DeepLink.New(), launch(DeepLink.New(), pending).get().deepLink)
         c.get().consumeDeepLink()
         val handled = Bundle().also { c.saveInstanceState(it) }
-        assertNull(launch(DeepLink.New, handled).get().deepLink)
+        assertNull(launch(DeepLink.New(), handled).get().deepLink)
     }
 
     @Test fun `открытие приложения возвращает напоминания в шторку`() {

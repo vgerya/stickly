@@ -2,6 +2,7 @@ package com.stickly.app.platform
 
 import com.stickly.app.AppGraph
 import com.stickly.app.SticklyApplication
+import com.stickly.app.widget.HomeWidgets
 import com.stickly.core.data.ReminderRepository
 import com.stickly.core.data.createReminderRepository
 import com.stickly.core.engine.ReminderService
@@ -46,7 +47,7 @@ class TestApp : SticklyApplication() {
     fun stored(id: Long): Reminder? = runBlocking { repository.get(id) }
 
     override fun createGraph(): AppGraph {
-        val platform = AndroidReminderPlatform(this, clock, { UTC }, Dispatchers.Unconfined)
+        val platform = AndroidReminderPlatform(this, HomeWidgets(this, repository::getFolders), clock, { UTC }, Dispatchers.Unconfined)
         return AppGraph(ReminderService(repository, platform, clock) { UTC }, platform)
     }
 }

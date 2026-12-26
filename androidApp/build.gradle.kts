@@ -18,8 +18,8 @@ android {
         applicationId = "com.stickly.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("stickly.versionCode").orNull?.toInt() ?: 1
-        versionName = providers.gradleProperty("stickly.versionName").orNull ?: "1.0.0"
+        versionCode = providers.gradleProperty("stickly.versionCode").orNull?.toInt() ?: 10100
+        versionName = providers.gradleProperty("stickly.versionName").orNull ?: "1.1.0"
     }
     signingConfigs {
         if (releaseKeystore != null) create("release") {

@@ -19,6 +19,7 @@
 
         <TextView
             android:id="@+id/widget_title"
+            android:hyphenationFrequency="normal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
@@ -28,7 +29,6 @@
             android:textStyle="bold" />
 
         <LinearLayout
-            android:id="@+id/widget_details"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"

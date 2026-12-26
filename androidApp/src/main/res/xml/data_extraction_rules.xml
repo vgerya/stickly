@@ -3,11 +3,13 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="device_database" path="." />
+        <include domain="device_sharedpref" path="stickly_widgets.xml" />
         <exclude domain="device_database" path="stickly.db.corrupt" />
         <exclude domain="device_database" path="stickly.db.tmp" />
     </cloud-backup>
     <device-transfer>
         <include domain="device_database" path="." />
+        <include domain="device_sharedpref" path="stickly_widgets.xml" />
         <exclude domain="device_database" path="stickly.db.corrupt" />
         <exclude domain="device_database" path="stickly.db.tmp" />
     </device-transfer>

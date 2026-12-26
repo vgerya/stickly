@@ -6,7 +6,8 @@
     android:baselineAligned="false"
     android:clipToOutline="true"
     android:gravity="center_vertical"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:paddingEnd="4dp">
 
     <LinearLayout
         android:id="@+id/widget_row"
@@ -20,6 +21,7 @@
 
         <TextView
             android:id="@+id/widget_title"
+            android:hyphenationFrequency="normal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
@@ -40,7 +42,7 @@
 
     <FrameLayout
         android:id="@+id/widget_done"
-        android:layout_width="56dp"
+        android:layout_width="52dp"
         android:layout_height="match_parent"
         android:background="@drawable/widget_ripple_round">
 

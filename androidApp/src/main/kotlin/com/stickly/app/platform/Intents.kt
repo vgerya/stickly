@@ -4,10 +4,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import com.stickly.app.MainActivity
 import com.stickly.app.receiver.ActionReceiver
 import com.stickly.app.receiver.AlarmReceiver
+import com.stickly.app.widget.WidgetClickActivity
 import com.stickly.core.model.Reminder
 import com.stickly.ui.DeepLink
 
@@ -29,9 +31,12 @@ object Intents {
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
     private fun uri(id: Long): Uri = Uri.parse("stickly://reminder/$id")
+    private fun folderUri(id: Long): Uri = Uri.parse("stickly://folder/$id")
 
-    fun reminderId(intent: Intent): Long? =
-        intent.data?.takeIf { it.scheme == "stickly" && it.host == "reminder" }?.lastPathSegment?.toLongOrNull()
+    fun reminderId(intent: Intent): Long? = idOf(intent, "reminder")
+
+    private fun idOf(intent: Intent, host: String): Long? =
+        intent.data?.takeIf { it.scheme == "stickly" && it.host == host }?.lastPathSegment?.toLongOrNull()
 
     fun token(intent: Intent): String? = intent.getStringExtra(EXTRA_TOKEN)
 
@@ -72,14 +77,36 @@ object Intents {
                 null -> action = Intent.ACTION_MAIN
                 is DeepLink.Open -> setAction(OPEN).setData(uri(link.reminderId))
                 is DeepLink.Snooze -> setAction(SNOOZE).setData(uri(link.reminderId))
-                DeepLink.New -> action = NEW
+                is DeepLink.New -> setAction(NEW).setData(link.folderId?.let(::folderUri))
             }
         }
 
     fun deepLink(intent: Intent?): DeepLink? = when (intent?.action) {
         OPEN -> reminderId(intent)?.let(DeepLink::Open)
         SNOOZE -> reminderId(intent)?.let(DeepLink::Snooze)
-        NEW -> DeepLink.New
+        NEW -> DeepLink.New(idOf(intent, "folder"))
         else -> null
     }
+
+    /**
+     * Общий шаблон строк виджета. Он обязан быть изменяемым: лаунчер дописывает в него [fillOpen] или [fillDone].
+     * Поэтому компонент задан явно и закрыт для других приложений, а действие и data пусты — их заполнит строка.
+     */
+    fun widgetRow(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 0,
+        Intent(context, WidgetClickActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+        PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
+    )
+
+    fun fillMain(): Intent = Intent(Intent.ACTION_MAIN)
+    fun fillOpen(reminderId: Long): Intent = Intent(OPEN).setData(uri(reminderId))
+    fun fillDone(reminder: Reminder): Intent =
+        Intent(DONE).setData(uri(reminder.id)).putExtra(EXTRA_TOKEN, tokenOf(reminder))
+
+    /** Нажатие «Выполнено» в списке виджета — тот же broadcast, что у кнопки в шторке. */
+    fun doneBroadcast(context: Context, click: Intent): Intent =
+        Intent(context, ActionReceiver::class.java).setAction(DONE).setData(click.data)
+            .putExtra(EXTRA_TOKEN, token(click)).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
 }
