@@ -404,7 +404,7 @@ class ReminderEngineTest {
         assertTrue(single.pinned("2026-01-10T10:00"))
         val repeating = edit(single, "2026-01-10T10:00") { copy(recurrence = daily) }
         assertTrue(repeating.pinned("2026-01-10T10:00"))
-        assertEquals(1, repeating.due("2026-01-10T10:00"))
+        repeating.assertNext("2026-01-11T09:00") // завтрашнее событие не потерялось
     }
 
     @Test fun repeatEnabledAfterSnoozeIsNotMuted() {
