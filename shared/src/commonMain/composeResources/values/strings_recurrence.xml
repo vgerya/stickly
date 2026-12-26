@@ -29,12 +29,6 @@
         <item quantity="one">всего %1$d раз</item><item quantity="few">всего %1$d раза</item><item quantity="many">всего %1$d раз</item><item quantity="other">всего %1$d раза</item>
     </plurals>
     <string name="recur_dates">Выбранные даты: %1$d</string>
-    <string-array name="recur_weekdays">
-        <item>пн</item><item>вт</item><item>ср</item><item>чт</item><item>пт</item><item>сб</item><item>вс</item>
-    </string-array>
-    <string-array name="recur_months">
-        <item>января</item><item>февраля</item><item>марта</item><item>апреля</item><item>мая</item><item>июня</item><item>июля</item><item>августа</item><item>сентября</item><item>октября</item><item>ноября</item><item>декабря</item>
-    </string-array>
     <!-- Пять строк по семь дней (пн–вс): первый, второй, третий, четвёртый, последний. -->
     <string-array name="recur_nth_weekday">
         <item>первый понедельник</item><item>первый вторник</item><item>первая среда</item><item>первый четверг</item><item>первая пятница</item><item>первая суббота</item><item>первое воскресенье</item>

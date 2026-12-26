@@ -6,6 +6,8 @@ import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.res.Res
+import com.stickly.res.fmt_months_genitive
+import com.stickly.res.fmt_weekdays_short
 import com.stickly.res.recur_daily
 import com.stickly.res.recur_dates
 import com.stickly.res.recur_day_month
@@ -16,13 +18,11 @@ import com.stickly.res.recur_every_weeks
 import com.stickly.res.recur_every_years
 import com.stickly.res.recur_joined
 import com.stickly.res.recur_monthly
-import com.stickly.res.recur_months
 import com.stickly.res.recur_nth_weekday
 import com.stickly.res.recur_on_weekdays
 import com.stickly.res.recur_times
 import com.stickly.res.recur_until
 import com.stickly.res.recur_until_year
-import com.stickly.res.recur_weekdays
 import com.stickly.res.recur_weekly
 import com.stickly.res.recur_workdays
 import com.stickly.res.recur_yearly
@@ -50,7 +50,7 @@ private fun ruleText(rule: Recurrence.Rule, start: LocalDate): String {
         Frequency.DAILY -> every
         Frequency.WEEKLY -> {
             val days = rule.weekDays.ifEmpty { setOf(start.dayOfWeek) }
-            val names = stringArrayResource(Res.array.recur_weekdays)
+            val names = stringArrayResource(Res.array.fmt_weekdays_short)
             when {
                 rule.interval <= 1 && days == WORKDAYS -> stringResource(Res.string.recur_workdays)
                 rule.interval <= 1 && days.size == 7 -> stringResource(Res.string.recur_daily)
@@ -67,8 +67,9 @@ private fun ruleText(rule: Recurrence.Rule, start: LocalDate): String {
     }
 }
 
+/** «Каждый день», «Каждые 2 недели». */
 @Composable
-private fun everyText(frequency: Frequency, interval: Int): String =
+internal fun everyText(frequency: Frequency, interval: Int): String =
     if (interval == 1) stringResource(
         when (frequency) {
             Frequency.DAILY -> Res.string.recur_daily
@@ -101,7 +102,7 @@ internal fun nthWeekdayText(mode: MonthlyMode.NthWeekday): String {
 
 @Composable
 private fun monthGenitive(date: LocalDate): String =
-    stringArrayResource(Res.array.recur_months).getOrElse(date.month.number - 1) { "" }
+    stringArrayResource(Res.array.fmt_months_genitive).getOrElse(date.month.number - 1) { "" }
 
 @Composable
 private fun withEnd(text: String, end: RecurrenceEnd, start: LocalDate): String = when (end) {
