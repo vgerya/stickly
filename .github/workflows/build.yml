@@ -2,20 +2,19 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x gradlew
       - name: Tests
         run: ./gradlew :shared:verifySqlDelightMigration :shared:testDebugUnitTest :androidApp:testDebugUnitTest
@@ -24,30 +23,5 @@ jobs:
       # Неподписанный: R8 и сжатие ресурсов проверяются в каждой сборке, а не впервые при выпуске.
       - name: Release APK (unsigned)
         run: ./gradlew :androidApp:assembleRelease
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with: { name: stickly-debug, path: androidApp/build/outputs/apk/debug/*.apk }
-
-      # Подписанный релиз: только для тега v* и только если в секретах репозитория лежит ключ.
-      - name: Signed release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          KEYSTORE_B64: ${{ secrets.STICKLY_KEYSTORE_B64 }}
-          STICKLY_KEYSTORE_PASSWORD: ${{ secrets.STICKLY_KEYSTORE_PASSWORD }}
-          STICKLY_KEY_ALIAS: ${{ secrets.STICKLY_KEY_ALIAS }}
-          STICKLY_KEY_PASSWORD: ${{ secrets.STICKLY_KEY_PASSWORD }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::warning title=Релиз не опубликован::Секрет STICKLY_KEYSTORE_B64 не задан. Соберите и приложите подписанный APK к $GITHUB_REF_NAME вручную."
-            { echo "## ⚠️ APK к релизу $GITHUB_REF_NAME не приложен"
-              echo "Секрет \`STICKLY_KEYSTORE_B64\` не задан: подписанный APK нужно собрать и загрузить вручную."; } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          export STICKLY_KEYSTORE="$RUNNER_TEMP/release.jks"
-          echo "$KEYSTORE_B64" | base64 -d > "$STICKLY_KEYSTORE"
-          V="${GITHUB_REF_NAME#v}"
-          IFS=. read -r MA MI PA <<< "${V%%-*}"
-          ./gradlew :androidApp:assembleRelease -Pstickly.versionName="$V" -Pstickly.versionCode=$((MA*10000+MI*100+PA))
-          cp androidApp/build/outputs/apk/release/androidApp-release.apk "Stickly-$V.apk"
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" "Stickly-$V.apk" --clobber

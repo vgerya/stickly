@@ -56,7 +56,16 @@ adb shell cmd appops write-settings
 
 ## Релизы
 
-Тег `vX.Y.Z` запускает GitHub Actions: тесты, сборка и публикация подписанного APK в Releases. Для этого в секретах репозитория нужны `STICKLY_KEYSTORE_B64` (файл ключа в base64), `STICKLY_KEYSTORE_PASSWORD`, `STICKLY_KEY_ALIAS` и `STICKLY_KEY_PASSWORD`. Подписывайте все версии одним ключом, иначе Android не поставит обновление поверх старой.
+**Actions → Release APK → Run workflow.** Workflow прогонит тесты, соберёт подписанный APK, создаст релиз и приложит к нему файл. Версию можно не указывать: возьмётся следующая после последней. То же самое произойдёт, если создать релиз или запушить тег `vX.Y.Z` вручную.
+
+Один раз нужно добавить ключ подписи в секреты репозитория:
+
+```bash
+base64 -i stickly-release.jks | gh secret set STICKLY_KEYSTORE_B64 -R vgerya/stickly
+gh secret set -f stickly-signing.txt -R vgerya/stickly
+```
+
+Подписывайте все версии одним ключом, иначе Android не поставит обновление поверх старой. Workflow это проверяет.
 
 ## Устройство
 
