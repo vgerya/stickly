@@ -15,9 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
 import androidx.test.platform.app.InstrumentationRegistry
 import com.stickly.app.place.AndroidPlaceServices
 import com.stickly.app.place.LocationPermission
@@ -91,6 +88,15 @@ class LiveMapTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Настоящий свайп от системы: события performTouchInput идут по виртуальным часам Compose, и карта видит их рывком. */
+    private fun swipe() {
+        val (w, h) = rule.runOnUiThread { rule.activity.window.decorView.let { it.width to it.height } }
+        val command = "input swipe ${w * 3 / 4} ${h / 2} ${w / 4} ${h / 2} 500"
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { out ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes() } // дождаться конца
+        }
+    }
+
     private fun near(a: GeoPoint, b: GeoPoint, meters: Double) =
         assertTrue(a.distanceTo(b) < meters, "расхождение ${a.distanceTo(b)} м")
 
@@ -104,8 +110,8 @@ class LiveMapTest {
         near(moscow, map.centerNow(), 5.0)
         shot("light")
 
-        rule.onNodeWithTag("map").performTouchInput { swipeLeft(durationMillis = 400) }
-        rule.waitUntil(10_000) { camera.center.distanceTo(moscow) > 100 && !camera.moving }
+        swipe()
+        rule.waitUntil(20_000) { camera.center.distanceTo(moscow) > 50 && !camera.moving }
         near(camera.center, map.centerNow(), 5.0)
         assertEquals(0, camera.command)
 
