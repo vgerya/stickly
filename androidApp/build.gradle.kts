@@ -11,7 +11,7 @@ plugins {
 // Подпись release берётся только из окружения: ключей и паролей в репозитории нет.
 val releaseKeystore: String? = providers.environmentVariable("STICKLY_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
 
-// Карта — это 10–13 МБ машинного кода на каждый процессор. 32-битный x86 не нужен никому, x86_64 — эмуляторам.
+// Карта — это 8–11 МБ машинного кода на каждый процессор. 32-битный x86 не нужен никому, x86_64 — эмуляторам.
 val abis = (providers.gradleProperty("stickly.abis").orNull ?: "arm64-v8a,armeabi-v7a").split(',').map { it.trim() }
 val buildingBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
 

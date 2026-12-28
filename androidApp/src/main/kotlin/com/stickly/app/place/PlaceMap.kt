@@ -1,5 +1,6 @@
 package com.stickly.app.place
 
+import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -48,7 +49,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import org.maplibre.android.MapLibre
-import org.maplibre.android.RenderingEngine
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.log.Logger
@@ -117,20 +117,21 @@ private fun Attribution(modifier: Modifier) {
 /** false — карты на этом устройстве не будет: нет библиотеки под процессор или нужной графики. */
 private fun startMapLibre(context: Context): Boolean = try {
     val app = context.applicationContext
+    val graphics = app.getSystemService(ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion
+    check(graphics >= GLES_3) { "нужен OpenGL ES 3" }
     MapLibre.getInstance(app)
     // В адресах тайлов видно, куда смотрит пользователь.
     HttpRequestUtil.setLogEnabled(false)
     HttpRequestUtil.setPrintRequestUrlOnFailure(false)
     val debuggable = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     Logger.setVerbosity(if (debuggable) Logger.WARN else Logger.NONE)
-    RenderingEngine.getCurrentType() != RenderingEngine.Type.VULKAN || app.packageManager.hasSystemFeature(VULKAN, VULKAN_1_0)
+    true
 } catch (e: Throwable) { // UnsatisfiedLinkError — тоже повод обойтись без карты, а не упасть
     Log.w("Stickly", "Карта недоступна: ${e.javaClass.simpleName}")
     false
 }
 
-private const val VULKAN = "android.hardware.vulkan.version"
-private const val VULKAN_1_0 = 0x400003
+private const val GLES_3 = 0x30000
 
 /** Шаги жизненного цикла MapView. */
 internal interface MapSteps {
