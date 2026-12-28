@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,9 +16,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WbSunny
@@ -47,6 +51,7 @@ import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Completion
 import com.stickly.core.model.Folder
 import com.stickly.core.model.MonthlyMode
+import com.stickly.core.model.Place
 import com.stickly.core.model.Reminder
 import com.stickly.res.Res
 import com.stickly.res.action_restore
@@ -96,13 +101,19 @@ import com.stickly.res.editor_unit_hours
 import com.stickly.res.editor_unit_minutes
 import com.stickly.res.group_field
 import com.stickly.res.groups_none
+import com.stickly.res.place_add
+import com.stickly.res.place_field
+import com.stickly.res.place_open
+import com.stickly.res.place_remove
 import com.stickly.ui.calendar.MonthCalendar
 import com.stickly.ui.calendar.MonthChooser
 import com.stickly.ui.calendar.rememberMonthPagerState
 import com.stickly.ui.components.ChipGroup
 import com.stickly.ui.components.ColorPicker
+import com.stickly.ui.components.HeaderAction
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
+import com.stickly.ui.components.LinkChip
 import com.stickly.ui.components.MonthGridStyle
 import com.stickly.ui.components.NumberStepper
 import com.stickly.ui.components.SegmentedChoice
@@ -113,6 +124,7 @@ import com.stickly.ui.components.SticklyButtonStyle
 import com.stickly.ui.components.TimeWheelPicker
 import com.stickly.ui.components.WeekdayPicker
 import com.stickly.ui.format.everyText
+import com.stickly.ui.format.findLinks
 import com.stickly.ui.format.nthWeekdayText
 import com.stickly.ui.format.occurrenceText
 import com.stickly.ui.format.recurrenceText
@@ -173,10 +185,34 @@ internal fun FolderIsland(
     }
 }
 
+/** [onOpen] == null — точки нет или открыть нечем. */
+@Composable
+internal fun PlaceIsland(place: Place?, onPick: () -> Unit, onRemove: () -> Unit, onOpen: (() -> Unit)?) {
+    Island {
+        if (place == null) {
+            SettingRow(stringResource(Res.string.place_field), icon = Icons.Rounded.Place, value = stringResource(Res.string.place_add), onClick = onPick)
+            return@Island
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingRow(
+                place.name, Modifier.weight(1f), icon = Icons.Rounded.Place, supportingText = place.address.ifEmpty { null }, onClick = onPick,
+                stateText = stringResource(Res.string.place_field),
+            )
+            if (onOpen != null) HeaderAction(Icons.Rounded.Map, stringResource(Res.string.place_open), onOpen)
+            HeaderAction(Icons.Rounded.Close, stringResource(Res.string.place_remove), onRemove, Modifier.padding(end = SticklySpacing.s))
+        }
+    }
+}
+
 @Composable
 internal fun NotesIsland(form: EditorState, onChange: (EditorState) -> Unit) {
     Island {
         PlainField(form.notes, { onChange(form.withNotes(it)) }, stringResource(Res.string.editor_notes_hint), MaterialTheme.typography.bodyLarge)
+        val links = remember(form.notes) { findLinks(form.notes).map { it.url }.distinct() }
+        if (links.isNotEmpty()) FlowRow(
+            Modifier.padding(start = SticklySpacing.l, end = SticklySpacing.l, bottom = SticklySpacing.l),
+            horizontalArrangement = Arrangement.spacedBy(SticklySpacing.s), verticalArrangement = Arrangement.spacedBy(SticklySpacing.s),
+        ) { links.forEach { LinkChip(it) } }
     }
 }
 

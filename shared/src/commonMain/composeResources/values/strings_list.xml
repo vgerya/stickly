@@ -34,7 +34,7 @@
     <string name="recovery_lost">Копии не нашлось: остались только напоминания, которые висели в шторке. Остальные придётся создать заново.</string>
     <string name="recovery_ok">Понятно</string>
 
-    <string name="search_hint">Название, заметка или группа</string>
+    <string name="search_hint">Название, заметка, группа, место</string>
     <string name="search_clear">Очистить</string>
     <string name="search_empty_title">Ничего не нашлось</string>
     <string name="search_empty_text">Попробуйте другое слово.</string>

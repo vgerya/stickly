@@ -246,6 +246,7 @@ private fun LazyItemScope.Card(item: ReminderItem, today: LocalDate, actions: Li
         modifier = Modifier.animateItem(),
         notes = item.notes,
         repeatText = item.recurrence?.let { recurrenceText(it, item.startDate) },
+        placeText = item.place?.name,
         folderText = item.folderName.takeIf { showFolder },
         missedText = if (item.missed > 0) stringResource(Res.string.list_missed, item.missed) else null,
         onLongClick = { actions.more(item.id) },

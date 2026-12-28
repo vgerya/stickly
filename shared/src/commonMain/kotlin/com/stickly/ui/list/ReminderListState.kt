@@ -5,6 +5,7 @@ import com.stickly.core.engine.FolderOverview
 import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.Completion
 import com.stickly.core.model.Folder
+import com.stickly.core.model.Place
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
@@ -43,6 +44,7 @@ data class ReminderItem(
     val restore: Completion? = null,
     val folderId: Long? = null,
     val folderName: String? = null,
+    val place: Place? = null,
 )
 
 /** Карточка группы: что висит, что ближайшее и сколько всего. */
@@ -92,11 +94,12 @@ data class ReminderListState(
         done = done.filter { it.folderId == id },
     )
 
-    /** Поиск по названию, заметке и группе без учёта регистра; «ё» и «е» равнозначны. */
+    /** Поиск по названию, заметке, группе и месту без учёта регистра; «ё» и «е» равнозначны. */
     fun search(query: String): List<ReminderItem> {
         val needle = query.trim().normalized()
         return if (needle.isEmpty()) all
-        else all.filter { needle in it.title.normalized() || needle in it.notes.normalized() || needle in it.folderName.orEmpty().normalized() }
+        else all.filter { needle in it.title.normalized() || needle in it.notes.normalized() || needle in it.folderName.orEmpty().normalized() ||
+                needle in it.place?.name.orEmpty().normalized() || needle in it.place?.address.orEmpty().normalized() }
     }
 
     private fun String.normalized() = lowercase().replace('ё', 'е')
@@ -185,6 +188,6 @@ private fun Reminder.toItem(last: Completion?, folder: Folder?, now: Instant, zo
         recurrence = recurrence, startDate = startDate, occurrence = current,
         missed = pinned?.missed ?: 0,
         restore = last.takeIf { current == null },
-        folderId = folder?.id, folderName = folder?.name,
+        folderId = folder?.id, folderName = folder?.name, place = place,
     )
 }

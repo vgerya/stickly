@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Snooze
@@ -58,6 +59,8 @@ enum class ReminderCardState { PINNED, OVERDUE, UPCOMING, SNOOZED, DONE }
  *
  * @param timeText готовая строка: «Сегодня, 09:00», «Отложено до 19:00».
  * @param repeatText «Каждый день» или null, если разовое.
+ * @param notes ссылки http(s) в заметке нажимаются, остальное нажатие открывает карточку.
+ * @param placeText название места; null — нет.
  * @param folderText название группы; null — не показывать.
  * @param missedText «Пропущено: 3»; показывается только в OVERDUE.
  * @param onDone, onSnooze кнопки у висящих; у UPCOMING/SNOOZED доступны TalkBack как действия.
@@ -73,6 +76,7 @@ fun ReminderCard(
     modifier: Modifier = Modifier,
     notes: String? = null,
     repeatText: String? = null,
+    placeText: String? = null,
     folderText: String? = null,
     missedText: String? = null,
     onLongClick: (() -> Unit)? = null,
@@ -102,17 +106,17 @@ fun ReminderCard(
             )
         }
     if (pinned) {
-        PinnedCard(title, timeText, color, interaction, modifier, notes, repeatText, folderText,
+        PinnedCard(title, timeText, color, interaction, modifier, notes, repeatText, placeText, folderText,
             missedText.takeIf { state == ReminderCardState.OVERDUE }, onDone, onSnooze, doneLabel, snoozeLabel)
     } else {
-        QuietCard(title, timeText, state, color, interaction, modifier, notes, repeatText, folderText, onRestore)
+        QuietCard(title, timeText, state, color, interaction, modifier, notes, repeatText, placeText, folderText, onRestore)
     }
 }
 
 @Composable
 private fun PinnedCard(
     title: String, timeText: String, color: ReminderColor, interaction: Modifier, modifier: Modifier,
-    notes: String?, repeatText: String?, folderText: String?, missedText: String?,
+    notes: String?, repeatText: String?, placeText: String?, folderText: String?, missedText: String?,
     onDone: (() -> Unit)?, onSnooze: (() -> Unit)?, doneLabel: String, snoozeLabel: String,
 ) {
     val label = SticklyTheme.colors.label(color)
@@ -134,11 +138,11 @@ private fun PinnedCard(
             Text(title, style = type.titleLarge, color = label.onContainer, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (!notes.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text(notes, style = type.bodyMedium, color = label.onContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                NoteText(notes, label.onContainer, label.onContainer, maxLines = 2)
             }
-            if (repeatText != null || folderText != null) {
+            if (repeatText != null || placeText != null || folderText != null) {
                 Spacer(Modifier.height(8.dp))
-                MetaLine(repeatText, folderText, label.onContainer)
+                MetaLine(repeatText, placeText, folderText, label.onContainer)
             }
             if (onDone != null || onSnooze != null) {
                 Spacer(Modifier.height(16.dp))
@@ -157,7 +161,7 @@ private fun PinnedCard(
 @Composable
 private fun QuietCard(
     title: String, timeText: String, state: ReminderCardState, color: ReminderColor, interaction: Modifier,
-    modifier: Modifier, notes: String?, repeatText: String?, folderText: String?, onRestore: (() -> Unit)?,
+    modifier: Modifier, notes: String?, repeatText: String?, placeText: String?, folderText: String?, onRestore: (() -> Unit)?,
 ) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -185,10 +189,10 @@ private fun QuietCard(
             )
             Text(timeText, style = type.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             if (!notes.isNullOrBlank() && !done) {
-                Text(notes, style = type.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NoteText(notes, scheme.onSurfaceVariant, scheme.primary, maxLines = 1)
             }
             val repeat = repeatText.takeIf { !done }
-            if (repeat != null || folderText != null) MetaLine(repeat, folderText, scheme.onSurfaceVariant, Modifier.padding(top = 4.dp))
+            if (repeat != null || placeText != null || folderText != null) MetaLine(repeat, placeText, folderText, scheme.onSurfaceVariant, Modifier.padding(top = 4.dp))
         }
         if (done && onRestore != null) {
             SticklyButton(stringResource(Res.string.action_restore), onRestore, style = SticklyButtonStyle.TEXT)
@@ -197,9 +201,10 @@ private fun QuietCard(
 }
 
 @Composable
-private fun MetaLine(repeat: String?, folder: String?, color: Color, modifier: Modifier = Modifier) {
+private fun MetaLine(repeat: String?, place: String?, folder: String?, color: Color, modifier: Modifier = Modifier) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (repeat != null) MetaItem(Icons.Rounded.Repeat, repeat, color)
+        if (place != null) MetaItem(Icons.Rounded.Place, place, color)
         if (folder != null) MetaItem(Icons.Rounded.Folder, folder, color)
     }
 }
@@ -209,7 +214,7 @@ private fun MetaItem(icon: ImageVector, text: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(16.dp), tint = color)
         Spacer(Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

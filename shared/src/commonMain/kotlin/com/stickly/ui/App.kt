@@ -69,6 +69,7 @@ import com.stickly.res.message_skipped_many
 import com.stickly.res.message_skipped_short
 import com.stickly.res.message_undo
 import com.stickly.res.message_undo_many
+import com.stickly.res.place_no_maps
 import com.stickly.res.tab_calendar
 import com.stickly.res.tab_groups
 import com.stickly.res.tab_list
@@ -89,10 +90,10 @@ import com.stickly.ui.list.ListActions
 import com.stickly.ui.list.ListScreen
 import com.stickly.ui.list.ReminderItem
 import com.stickly.ui.list.ReminderListState
+import com.stickly.ui.place.PlaceServices
 import com.stickly.ui.settings.OnboardingScreen
 import com.stickly.ui.settings.SettingsScreen
 import com.stickly.ui.snooze.SnoozeSheet
-import com.stickly.ui.place.PlaceServices
 import com.stickly.ui.theme.SticklyTheme
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
@@ -239,6 +240,7 @@ private fun Screens(
                         onCreateFolder = vm::saveFolder,
                         initialFolderId = top.folderId,
                         onDirtyChange = { nav.reportDirty(top.key, it) },
+                        places = bridge.places,
                     )
                 }
             }
@@ -248,7 +250,7 @@ private fun Screens(
         val gap = when (top) { null -> 80.dp; is Overlay.Editor -> 72.dp; is Overlay.Settings -> 0.dp; is Overlay.Group -> 80.dp }
         AppSnackbar(vm, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.ime.union(bottom).only(WindowInsetsSides.Bottom)).padding(bottom = gap))
     }
-    Sheets(service, vm, nav, list, close)
+    Sheets(service, vm, nav, list, bridge.places, close)
 }
 
 /** Действия карточек одинаковы в «Списке» и в группе; [folderId] — куда попадёт созданное отсюда. */
@@ -310,12 +312,13 @@ private fun Tabs(
 }
 
 @Composable
-private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?, closeScreen: (Int) -> Unit) {
+private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?, places: PlaceServices?, closeScreen: (Int) -> Unit) {
     val sheet = nav.sheet ?: return
     if (sheet.kind == Sheet.Kind.GROUP_NEW || sheet.kind == Sheet.Kind.GROUP_EDIT || sheet.kind == Sheet.Kind.GROUP_ADD) {
         GroupSheets(sheet, vm, nav, list)
         return
     }
+    val noMaps = stringResource(Res.string.place_no_maps)
     // Снимок на момент открытия: пока лист уезжает, напоминание уже может стать другим или исчезнуть.
     var shown by remember(sheet) { mutableStateOf<ReminderItem?>(null) }
     val item = shown ?: list?.find(sheet.targetId)?.also { shown = it }
@@ -342,6 +345,9 @@ private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, l
             onMove = { nav.sheet = Sheet(Sheet.Kind.MOVE, item.id) },
             onEdit = { nav.dismiss(sheet); nav.openEditor(item.id) },
             onDelete = { vm.delete(item.id) },
+            onOpenPlace = item.place?.takeIf { it.point != null && places != null }?.let { place ->
+                { if (places?.openInMaps(place) == false) vm.post(AppMessage.Text(noMaps)) }
+            },
         )
         Sheet.Kind.MOVE -> MoveSheet(
             item, list?.folders.orEmpty(), { nav.dismiss(sheet) }, vm::saveFolder, { vm.moveToFolder(listOf(item.id), it) },

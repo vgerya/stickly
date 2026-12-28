@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -48,6 +49,7 @@ import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Completion
 import com.stickly.core.model.DeletedReminder
 import com.stickly.core.model.Folder
+import com.stickly.core.model.Place
 import com.stickly.core.model.Reminder
 import com.stickly.res.Res
 import com.stickly.res.action_done
@@ -70,6 +72,7 @@ import com.stickly.res.editor_saved_tomorrow
 import com.stickly.res.editor_title_edit
 import com.stickly.res.editor_title_new
 import com.stickly.res.fmt_months_genitive
+import com.stickly.res.place_no_maps
 import com.stickly.ui.calendar.rememberNow
 import com.stickly.ui.components.AdaptiveButtonRow
 import com.stickly.ui.components.HeaderAction
@@ -78,6 +81,8 @@ import com.stickly.ui.components.SticklyButton
 import com.stickly.ui.components.SticklyButtonStyle
 import com.stickly.ui.components.SticklyChip
 import com.stickly.ui.format.timeText
+import com.stickly.ui.place.PlacePicker
+import com.stickly.ui.place.PlaceServices
 import com.stickly.ui.theme.SticklySpacing
 import com.stickly.ui.theme.SticklyTheme
 import kotlinx.datetime.LocalDate
@@ -111,6 +116,8 @@ fun EditorScreen(
     onCreateFolder: suspend (Folder) -> SaveFolderResult?,
     initialFolderId: Long? = null,
     onDirtyChange: (Boolean) -> Unit = {},
+    /** null — карты и поиска нет, место только словами. */
+    places: PlaceServices? = null,
 ) {
     val now by rememberNow(service)
     val zone = service.timeZone()
@@ -183,8 +190,21 @@ fun EditorScreen(
     }
     BackHandler { requestClose() }
 
+    // Выбор места — поверх редактора, но внутри него: черновик никуда не девается.
+    var pickingPlace by rememberSaveable(reminderId) { mutableStateOf(false) }
+    val screens = rememberSaveableStateHolder()
+    if (pickingPlace) {
+        PlacePicker(
+            places, draft?.place, remember(reminders) { Place.recent(reminders.orEmpty()) }, zone.id,
+            onBack = { pickingPlace = false },
+            onPick = { place -> draft = draft?.copy(place = Place.clean(place)); pickingPlace = false },
+        )
+        return
+    }
+
     val pinned = stored != null && ReminderEngine.isPinned(stored, now, zone)
-    LargeTitleScaffold(
+    val noMaps = stringResource(Res.string.place_no_maps)
+    screens.SaveableStateProvider("form") { LargeTitleScaffold(
         title = stringResource(if (isNew) Res.string.editor_title_new else Res.string.editor_title_edit),
         collapsible = false,
         onBack = ::requestClose,
@@ -226,6 +246,14 @@ fun EditorScreen(
                 if (isNew) QuickTimes(form, now.toLocalDateTime(zone)) { update(form.withQuick(it, service.now(), zone)) }
                 WhenIsland(form, baseline ?: form, stored, isNew, now, zone, expanded, toggle, update)
                 RepeatIsland(form, now.toLocalDateTime(zone).date, expanded, toggle, update)
+                PlaceIsland(
+                    form.place,
+                    onPick = { focus.clearFocus(); pickingPlace = true },
+                    onRemove = { update(form.copy(place = null)) },
+                    onOpen = form.place?.takeIf { it.point != null && places != null }?.let { place ->
+                        { if (places?.openInMaps(place) == false) onMessage(noMaps) }
+                    },
+                )
                 // Группа создаётся, пока экран живёт дальше, поэтому выбор применяем к текущему черновику, а не к прежнему.
                 FolderIsland(form, folders.orEmpty(), expanded, toggle, { folder -> draft = draft?.withFolder(folder) }, onCreateFolder)
                 NotesIsland(form, update)
@@ -233,7 +261,7 @@ fun EditorScreen(
                 if (records.isNotEmpty()) HistoryIsland(records, form.allDay, now.toLocalDateTime(zone).date, expanded, toggle, vm::restore)
             }
         }
-    }
+    } }
 
     if (leaving) LeaveDialog(
         canSave = draft?.canSave == true,

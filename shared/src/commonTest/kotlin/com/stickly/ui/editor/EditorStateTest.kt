@@ -2,7 +2,9 @@ package com.stickly.ui.editor
 
 import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
+import com.stickly.core.model.GeoPoint
 import com.stickly.core.model.MonthlyMode
+import com.stickly.core.model.Place
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Recurrence.Rule
 import com.stickly.core.model.RecurrenceEnd
@@ -167,7 +169,7 @@ class EditorStateTest {
 
     @Test fun draftSurvivesEncoding() {
         val s = on("2026-12-29").withTitle("а, б;|\"").withNotes("1\n2").withRepeat(RepeatKind.DATES).toggleDate(d("2027-01-05"))
-            .copy(quick = QuickTime.NOW, end = EndKind.UNTIL, until = d("2027-02-01"), color = ReminderColor.MINT, allDay = true, leadMinutes = 60, count = 3, interval = 4, folderId = 9, colorChosen = true)
+            .copy(quick = QuickTime.NOW, end = EndKind.UNTIL, until = d("2027-02-01"), color = ReminderColor.MINT, allDay = true, leadMinutes = 60, count = 3, interval = 4, folderId = 9, colorChosen = true, place = Place("Офис", "ул., 1", GeoPoint(-1.5, 2.25)))
         assertEquals(s, EditorState.decode(s.encode()))
         assertEquals(new(), EditorState.decode(new().encode()))
         assertNull(EditorState.decode(listOf("мусор")))
@@ -194,6 +196,8 @@ class EditorStateTest {
         val old = EditorState.decode(s.encode().take(16))!!
         assertEquals("Старый", old.title)
         assertNull(old.folderId)
+        assertNull(old.place)
+        assertNull(EditorState.decode(s.encode().take(18))!!.place) // 1.1
         assertEquals(ReminderColor.LIME, old.withFolder(Folder(5, "Дом", ReminderColor.MINT)).color)
     }
 

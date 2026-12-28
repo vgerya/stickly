@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import com.stickly.res.actions_delete
 import com.stickly.res.actions_edit
 import com.stickly.res.actions_move
 import com.stickly.res.actions_skip
+import com.stickly.res.place_open
 import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.SticklyBottomSheet
 import com.stickly.ui.rememberSheetCloser
@@ -40,6 +42,8 @@ fun ActionsSheet(
     onMove: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    /** null — точки на карте нет. */
+    onOpenPlace: (() -> Unit)? = null,
 ) {
     val closer = rememberSheetCloser(onDismiss)
     SticklyBottomSheet(item.title, onDismiss, sheetState = closer.state) {
@@ -53,6 +57,9 @@ fun ActionsSheet(
             } else if (item.restore != null) {
                 SettingRow(stringResource(Res.string.action_restore), icon = Icons.AutoMirrored.Rounded.Undo, onClick = { closer.close(onRestore) })
             }
+            if (onOpenPlace != null) SettingRow(
+                stringResource(Res.string.place_open), icon = Icons.Rounded.Map, supportingText = item.place?.name, onClick = { closer.close(onOpenPlace) },
+            )
             SettingRow(
                 stringResource(Res.string.actions_move), icon = Icons.Rounded.Folder, onClick = onMove,
                 value = item.folderName,
