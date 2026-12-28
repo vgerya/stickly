@@ -17,7 +17,11 @@ CREATE TABLE reminder (
   held_through INTEGER,
   created_at INTEGER NOT NULL,
   -- новые колонки — только в конец и вместе с миграцией: у обновившихся их добавил ALTER TABLE
-  folder_id INTEGER DEFAULT NULL REFERENCES folder(id) ON DELETE SET NULL
+  folder_id INTEGER DEFAULT NULL REFERENCES folder(id) ON DELETE SET NULL,
+  place_name TEXT DEFAULT NULL,
+  place_address TEXT DEFAULT NULL,
+  place_lat REAL DEFAULT NULL,
+  place_lon REAL DEFAULT NULL
 );
 
 CREATE TABLE completion (
@@ -48,14 +52,16 @@ exists:
 SELECT EXISTS(SELECT 1 FROM reminder WHERE id = ?);
 
 insertReminder:
-INSERT INTO reminder(id, title, notes, color, start_date, time_of_day, all_day, lead_minutes, recurrence, next_at, snoozed_until, held_through, created_at, folder_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO reminder(id, title, notes, color, start_date, time_of_day, all_day, lead_minutes, recurrence, next_at, snoozed_until, held_through, created_at, folder_id,
+  place_name, place_address, place_lat, place_lon)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateReminder:
 UPDATE reminder SET
   title = :title, notes = :notes, color = :color, start_date = :start_date, time_of_day = :time_of_day,
   all_day = :all_day, lead_minutes = :lead_minutes, recurrence = :recurrence, next_at = :next_at,
-  snoozed_until = :snoozed_until, held_through = :held_through, created_at = :created_at, folder_id = :folder_id
+  snoozed_until = :snoozed_until, held_through = :held_through, created_at = :created_at, folder_id = :folder_id,
+  place_name = :place_name, place_address = :place_address, place_lat = :place_lat, place_lon = :place_lon
 WHERE id = :id;
 
 hold:

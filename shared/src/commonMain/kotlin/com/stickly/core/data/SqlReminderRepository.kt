@@ -7,6 +7,8 @@ import com.stickly.core.model.Completion
 import com.stickly.core.model.DeletedFolder
 import com.stickly.core.model.DeletedReminder
 import com.stickly.core.model.Folder
+import com.stickly.core.model.GeoPoint
+import com.stickly.core.model.Place
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
 import com.stickly.db.SticklyDb
@@ -194,6 +196,7 @@ internal class SqlReminderRepository(
             r.allDay.toLong(), r.leadMinutes.toLong(), r.recurrence?.let(RecurrenceCodec::encode),
             r.next?.toLocalSeconds(), r.snoozedUntil?.toEpochMilliseconds(), r.heldThrough?.toLocalSeconds(),
             r.createdAt.toEpochMilliseconds(), r.livingFolder(),
+            r.place?.name, r.place?.address, r.place?.point?.lat, r.place?.point?.lon,
         )
     }
 
@@ -204,7 +207,9 @@ internal class SqlReminderRepository(
             lead_minutes = r.leadMinutes.toLong(), recurrence = r.recurrence?.let(RecurrenceCodec::encode),
             next_at = r.next?.toLocalSeconds(), snoozed_until = r.snoozedUntil?.toEpochMilliseconds(),
             held_through = r.heldThrough?.toLocalSeconds(), created_at = r.createdAt.toEpochMilliseconds(),
-            folder_id = r.livingFolder(), id = r.id,
+            folder_id = r.livingFolder(),
+            place_name = r.place?.name, place_address = r.place?.address,
+            place_lat = r.place?.point?.lat, place_lon = r.place?.point?.lon, id = r.id,
         )
     }
 
@@ -237,7 +242,7 @@ private fun toFolder(id: Long, name: String, color: String, position: Long) = Fo
 private fun toReminder(
     id: Long, title: String, notes: String, color: String, startDate: Long, timeOfDay: Long, allDay: Long,
     leadMinutes: Long, recurrence: String?, nextAt: Long?, snoozedUntil: Long?, heldThrough: Long?, createdAt: Long,
-    folderId: Long?,
+    folderId: Long?, placeName: String?, placeAddress: String?, placeLat: Double?, placeLon: Double?,
 ) = Reminder(
     id = id,
     title = title,
@@ -253,6 +258,9 @@ private fun toReminder(
     heldThrough = heldThrough?.let(::localDateTime),
     createdAt = Instant.fromEpochMilliseconds(createdAt),
     folderId = folderId,
+    place = placeName?.let { name ->
+        Place(name, placeAddress.orEmpty(), if (placeLat != null && placeLon != null) GeoPoint(placeLat, placeLon) else null)
+    },
 )
 
 private fun toCompletion(

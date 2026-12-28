@@ -9,7 +9,9 @@ import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Completion
 import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
+import com.stickly.core.model.GeoPoint
 import com.stickly.core.model.MonthlyMode
+import com.stickly.core.model.Place
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
@@ -92,7 +94,7 @@ class DatabaseUpgradeTest {
         assertEquals(history, service.history.first())
         assertEquals(emptyList(), service.folders.first())
         assertEquals(setOf("reminder:1"), tags())
-        assertEquals(2, version(main))
+        assertEquals(3, version(main))
     }
 
     /** Испортить страницы таблицы напоминаний, не трогая заголовок и схему: заметит это только миграция. */
@@ -151,5 +153,38 @@ class DatabaseUpgradeTest {
         val service = start()
         assertEverythingInPlace(service)
         assertNull(service.recovery.value)
+    }
+
+    @Test fun `база 1_1_1 с группой и ссылкой открывается без потерь, место сохраняется`() = runBlocking {
+        val bytes = javaClass.getResourceAsStream("/db/stickly-1.1.1.db")!!.readBytes()
+        put(main, bytes)
+        val vitamins = reminders[1].copy(notes = "https://example.org/a", folderId = 1)
+        val dentist = Reminder(
+            id = 2, title = "Стоматолог", color = ReminderColor.SKY, startDate = LocalDate(2026, 3, 20), time = LocalTime(10, 0),
+            leadMinutes = 60, next = LocalDateTime(2026, 3, 20, 10, 0), createdAt = march8, folderId = 1,
+        )
+        val service = start()
+        service.resync()
+        assertNull(service.recovery.value)
+        assertEquals(listOf(vitamins, dentist), service.reminders.first())
+        assertEquals(listOf(Folder(1, "Здоровье", ReminderColor.LIME, 0)), service.folders.first())
+        assertEquals(setOf("reminder:1"), tags())
+        assertEquals(3, version(main))
+
+        val place = Place("Клиника", "Садовая, 5", GeoPoint(50.4501, 30.5234))
+        service.save(dentist.copy(place = place))
+        assertEquals(place, service.get(2)?.place)
+        service.save(service.get(2)!!.copy(place = null))
+        assertNull(service.get(2)?.place)
+    }
+
+    @Test fun `копия 1_1_1 годится для восстановления`() = runBlocking {
+        put(main, ByteArray(released.size) { (it * 31).toByte() })
+        put(copy, javaClass.getResourceAsStream("/db/stickly-1.1.1.db")!!.readBytes())
+        val service = start()
+        service.resync()
+        assertEquals(StorageRecovery.RESTORED, service.recovery.value)
+        assertEquals(listOf(1L, 2L), service.reminders.first().map { it.id })
+        assertEquals(setOf("reminder:1"), tags())
     }
 }

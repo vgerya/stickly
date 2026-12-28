@@ -1,0 +1,5 @@
+-- 1.1 → 1.2: место. Порядок колонок тот же, что в конце CREATE TABLE.
+ALTER TABLE reminder ADD COLUMN place_name TEXT DEFAULT NULL;
+ALTER TABLE reminder ADD COLUMN place_address TEXT DEFAULT NULL;
+ALTER TABLE reminder ADD COLUMN place_lat REAL DEFAULT NULL;
+ALTER TABLE reminder ADD COLUMN place_lon REAL DEFAULT NULL;

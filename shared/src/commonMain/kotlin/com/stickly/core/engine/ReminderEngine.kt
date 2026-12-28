@@ -2,6 +2,7 @@ package com.stickly.core.engine
 
 import com.stickly.core.model.Completion
 import com.stickly.core.model.Recurrence
+import com.stickly.core.model.Place
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
 import com.stickly.core.recurrence.OccurrenceCalculator
@@ -74,6 +75,7 @@ object ReminderEngine {
             time = time,
             leadMinutes = reminder.leadMinutes.coerceAtLeast(0),
             createdAt = previous?.createdAt ?: reminder.createdAt,
+            place = Place.clean(reminder.place),
             next = null,
             snoozedUntil = null,
             heldThrough = null,
