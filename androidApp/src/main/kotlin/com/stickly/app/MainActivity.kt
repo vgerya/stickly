@@ -27,6 +27,9 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) app.resync() }
 
+    private val location =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.locationPermission.onAnswer() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -38,6 +41,7 @@ class MainActivity : ComponentActivity() {
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
             else -> Intents.deepLink(intent)
         }
+        app.locationPermission.attach(this) { location.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
         val bridge = AndroidPlatformBridge(this, ::requestNotifications)
         setContent {
             SticklyApp(app.graph.service, bridge, deepLink, onDeepLinkHandled = ::consumeDeepLink)
@@ -53,6 +57,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.resync()
+    }
+
+    override fun onDestroy() {
+        app.locationPermission.detach(this, forever = isFinishing)
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

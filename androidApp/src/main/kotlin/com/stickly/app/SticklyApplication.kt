@@ -3,6 +3,7 @@ package com.stickly.app
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import com.stickly.app.place.LocationPermission
 import com.stickly.app.platform.AndroidReminderPlatform
 import com.stickly.app.platform.NotificationActions
 import com.stickly.app.platform.WakeScheduler
@@ -38,6 +39,9 @@ open class SticklyApplication : Application() {
     open val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val graph: AppGraph by lazy { createGraph() }
+
+    /** Ответ на запрос геолокации переживает пересоздание экрана. */
+    val locationPermission by lazy { LocationPermission(this) }
 
     protected open fun createGraph(): AppGraph {
         val repository = createRepository(this)

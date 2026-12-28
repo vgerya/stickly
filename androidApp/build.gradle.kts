@@ -11,6 +11,10 @@ plugins {
 // Подпись release берётся только из окружения: ключей и паролей в репозитории нет.
 val releaseKeystore: String? = providers.environmentVariable("STICKLY_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
 
+// Карта — это 8–11 МБ машинного кода на каждый процессор. 32-битный x86 не нужен никому, x86_64 — эмуляторам.
+val abis = (providers.gradleProperty("stickly.abis").orNull ?: "arm64-v8a,armeabi-v7a").split(',').map { it.trim() }
+val buildingBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
+
 android {
     namespace = "com.stickly.app"
     compileSdk = 36
@@ -18,8 +22,10 @@ android {
         applicationId = "com.stickly.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("stickly.versionCode").orNull?.toInt() ?: 10101
-        versionName = providers.gradleProperty("stickly.versionName").orNull ?: "1.1.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk.abiFilters += abis
+        versionCode = providers.gradleProperty("stickly.versionCode").orNull?.toInt() ?: 10200
+        versionName = providers.gradleProperty("stickly.versionName").orNull ?: "1.2.0"
     }
     signingConfigs {
         if (releaseKeystore != null) create("release") {
@@ -32,6 +38,7 @@ android {
         }
     }
     buildTypes {
+        debug { ndk.abiFilters += "x86_64" } // эмулятор
         release {
             // Без ключа остаётся null, и release собирается неподписанным.
             signingConfig = signingConfigs.findByName("release")
@@ -39,6 +46,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+    packaging.jniLibs {
+        // APK раздаём с GitHub: сжатые библиотеки втрое уменьшают загрузку. В AAB их сжимает сам магазин,
+        // а на телефоне они работают прямо из файла, без распаковки.
+        useLegacyPackaging = !buildingBundle
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { unitTests { isIncludeAndroidResources = true; all {
@@ -76,5 +88,11 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(kotlin("test"))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.espresso.core)
+    androidTestImplementation(libs.espresso.idling)
     debugImplementation(libs.compose.ui.test.manifest)
 }
