@@ -90,7 +90,7 @@ class PlaceScreensTest {
 
     @Before fun resources() = initComposeResources()
 
-    private val clinic = Place("Клиника", "Садовая улица, 5, Москва", GeoPoint(55.7652, 37.6050))
+    private val clinic = Place("Клиника", "Садовая улица, 5", GeoPoint(55.7652, 37.6050))
 
     private fun reminder(id: Long, title: String, start: String, color: ReminderColor, place: Place?, notes: String = "", folder: Long? = null, repeat: Recurrence? = null) =
         LocalDateTime.parse(start).let {
@@ -233,13 +233,13 @@ class PlaceScreensTest {
         start(FakeReminderRepository()); openPicker(); tap("Выбрать на карте")
         rule.onNodeWithText("Выбрать").assertDoesNotExist()
         drag()
-        await("Тверской район, Москва")
+        await("Тверской район")
         field("Название места").performTextReplacement("Офис")
         drag()
         assertEquals(2, fake.described.size)
         tap("Выбрать"); tap("Сохранить"); await("Врач")
         val place = all().single().place!!
-        assertEquals("Офис" to "Тверской район, Москва", place.name to place.address)
+        assertEquals("Офис" to "Тверской район", place.name to place.address)
         assertTrue(place.point!!.distanceTo(fake.described.last()) < 1)
     }
 
@@ -316,7 +316,7 @@ class PlaceScreensTest {
         rule.onNodeWithText("Выбрать на карте").assertDoesNotExist()
         tap("Клиника")
         rule.onNodeWithContentDescription("Открыть в картах").assertDoesNotExist()
-        rule.onNodeWithText("Садовая улица, 5, Москва").assertExists()
+        rule.onNodeWithText("Садовая улица, 5").assertExists()
     }
 
     // --- Редактор и карточки ---

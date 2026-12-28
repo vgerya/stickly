@@ -52,9 +52,9 @@ class FakePlaces : PlaceServices {
     var addressGate: CompletableDeferred<Unit>? = null
 
     val all = listOf(
-        Place("Стоматология «Улыбка»", "Садовая улица, 5, Москва", GeoPoint(55.7652, 37.6050)),
-        Place("Стоматологическая поликлиника № 9", "Новинский бульвар, 11, Москва", GeoPoint(55.7535, 37.5829)),
-        Place("Стоматолог и Ко", "проспект Мира, 101, Москва", GeoPoint(55.8106, 37.6389)),
+        Place("Стоматология «Улыбка»", "Садовая улица, 5", GeoPoint(55.7652, 37.6050)),
+        Place("Стоматологическая поликлиника № 9", "Новинский бульвар, 11", GeoPoint(55.7535, 37.5829)),
+        Place("Стоматолог и Ко", "проспект Мира, 101", GeoPoint(55.8106, 37.6389)),
     )
 
     override suspend fun search(query: String, near: GeoPoint?): SearchResult {
@@ -67,7 +67,7 @@ class FakePlaces : PlaceServices {
     override suspend fun describe(point: GeoPoint): Place? {
         described += point
         addressGate?.await()
-        return if (online) Place("Тверская улица, 12", "Тверской район, Москва", point) else null
+        return if (online) Place("Тверская улица, 12", "Тверской район", point) else null
     }
 
     override suspend fun locate() = here
