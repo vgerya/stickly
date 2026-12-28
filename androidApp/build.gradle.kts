@@ -65,6 +65,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.androidx.core)
     implementation(libs.core.remoteviews)
+    implementation(libs.maplibre)
     implementation(libs.coroutines.android)
     testImplementation(compose.materialIconsExtended)
     testImplementation(libs.junit)

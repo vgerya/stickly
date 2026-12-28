@@ -92,6 +92,7 @@ import com.stickly.ui.list.ReminderListState
 import com.stickly.ui.settings.OnboardingScreen
 import com.stickly.ui.settings.SettingsScreen
 import com.stickly.ui.snooze.SnoozeSheet
+import com.stickly.ui.place.PlaceServices
 import com.stickly.ui.theme.SticklyTheme
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
@@ -109,6 +110,9 @@ interface PlatformBridge {
     /** Лаунчер умеет закреплять виджет по просьбе приложения. */
     val canAddWidget: Boolean get() = false
     fun addWidget(folderId: Long? = null) {}
+
+    /** Карта и поиск мест; null — место можно вписать только словами. */
+    val places: PlaceServices? get() = null
 }
 enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BATTERY_RESTRICTED }
 
