@@ -81,7 +81,7 @@ class MapGestureTest {
                 if (onMain { center() }.distanceTo(before) < 20) ignored++
                 if (!settled) bad += "$i moving=${camera.moving} gap=${onMain { camera.center.distanceTo(center()) }}"
             }
-            println("STRESS ignored=$ignored bad=$bad")
+            println("STRESS focus=${onMain { root.hasWindowFocus() }} ignored=$ignored bad=$bad")
             assertEquals(emptyList<String>(), bad)
             assertTrue(ignored < ROUNDS / 4, "Эмулятор пропустил слишком много свайпов: $ignored")
         }
