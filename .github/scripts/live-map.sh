@@ -8,6 +8,7 @@ adb logcat -c
 adb shell am instrument -w -e class com.stickly.app.LiveMapTest \
   com.stickly.app.test/androidx.test.runner.AndroidJUnitRunner | tee maps-out/result.txt
 adb logcat -d > maps-out/logcat.txt
+grep -a 'STRESS' maps-out/logcat.txt
 adb pull /sdcard/Android/data/com.stickly.app/files/maps maps-out/shots || true
 # am instrument возвращает 0 и при падениях: судим по итоговой строке.
 grep -qE '^OK \([0-9]+ tests?\)' maps-out/result.txt

@@ -140,6 +140,35 @@ class LiveMapTest {
         near(kazan, again.centerNow(), 5.0)
     }
 
+    @Test fun stress() {
+        open()
+        val map = map()
+        waitDrawn(map)
+        val (w, h) = rule.runOnUiThread { rule.activity.window.decorView.let { it.width to it.height } }
+        var lost = 0; var stuck = 0; var apart = 0
+        for (i in 0 until 60) {
+            val before = map.centerNow()
+            val ms = listOf(80, 200, 500)[i % 3]
+            val (a, b) = if (i % 2 == 0) w * 3 / 4 to w / 4 else w / 4 to w * 3 / 4
+            if (i == 20 || i == 40) shot("s$i")
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input swipe $a ${h / 2} $b ${h / 2} $ms").use { out ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes() }
+            }
+            Thread.sleep(if (i % 5 == 4) 50L else 2_500L)
+            if (i % 5 == 4) continue
+            rule.waitForIdle()
+            val real = map.centerNow()
+            val moved = real.distanceTo(before) > 50
+            val gap = camera.center.distanceTo(real)
+            if (!moved) lost++
+            if (camera.moving) stuck++
+            if (gap > 5) apart++
+            println("STRESS $i ms=$ms moved=$moved moving=${camera.moving} gap=$gap command=${camera.command}")
+        }
+        println("STRESS total lost=$lost stuck=$stuck apart=$apart")
+        assertEquals("0/0/0", "$lost/$stuck/$apart")
+    }
+
     @Test fun survivesLeavingTheApp() {
         open()
         waitDrawn(map())
