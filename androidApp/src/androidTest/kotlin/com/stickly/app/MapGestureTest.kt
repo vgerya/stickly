@@ -85,5 +85,5 @@ class MapGestureTest {
         }
     }
 
-    private companion object { const val ROUNDS = 60 }
+    private companion object { const val ROUNDS = 150 }
 }

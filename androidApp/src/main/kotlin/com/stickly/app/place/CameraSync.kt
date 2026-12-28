@@ -41,14 +41,25 @@ class CameraSync(private val camera: CameraState, private val scope: CoroutineSc
         if (gesture) camera.onGesture(center, zoom, moving = true)
     }
 
-    /** Между пальцем и инерцией карта на миг замирает: ждём, чтобы булавка не дёргалась. */
-    fun idle(center: GeoPoint, zoom: Double) {
+    /**
+     * Карта сообщает об остановке и раньше времени: между пальцем и инерцией, а порой и посреди инерции, уже без нового
+     * начала движения. Поэтому жест закончен, только когда [position] за [SETTLE] не изменилась: иначе сохранилась бы
+     * не та точка, что под булавкой.
+     */
+    fun idle(position: () -> Pair<GeoPoint, Double>) {
         if (!gesture) return
         settling?.cancel()
         settling = scope.launch {
-            delay(SETTLE)
+            var last = position()
+            while (true) {
+                delay(SETTLE)
+                val now = position()
+                if (now == last) break
+                last = now
+                camera.onGesture(now.first, now.second, moving = true)
+            }
             gesture = false
-            camera.onGesture(center, zoom, moving = false)
+            camera.onGesture(last.first, last.second, moving = false)
         }
     }
 

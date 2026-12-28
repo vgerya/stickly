@@ -204,7 +204,7 @@ private class MapHolder(private val context: Context, private val camera: Camera
         view.addOnDidFailLoadingMapListener { if (!closed && !loaded) camera.failed = true }
         view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             // Клавиатура поменяла высоту: под булавкой должна остаться та же точка.
-            if (or > ol && ob > ot && (r - l != or - ol || b - t != ob - ot) && !camera.moving) view.post { jump() }
+            if (or > ol && ob > ot && (r - l != or - ol || b - t != ob - ot) && !camera.moving) view.post { if (!camera.moving) jump() }
         }
         view.getMapAsync { ready ->
             if (closed) return@getMapAsync
@@ -221,7 +221,7 @@ private class MapHolder(private val context: Context, private val camera: Camera
                 sync.moveStarted(it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE)
             }
             ready.addOnCameraMoveListener { sync.moved(ready.center(), ready.cameraPosition.zoom) }
-            ready.addOnCameraIdleListener { sync.idle(ready.center(), ready.cameraPosition.zoom) }
+            ready.addOnCameraIdleListener { sync.idle { ready.center() to ready.cameraPosition.zoom } }
             map = ready
             followed = camera.command
             jump()
