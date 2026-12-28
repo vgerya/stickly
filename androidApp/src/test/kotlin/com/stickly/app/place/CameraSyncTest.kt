@@ -23,7 +23,7 @@ class CameraSyncTest {
         val n = sync.commandStarted()
         sync.moveStarted(byFinger = false)
         sync.moved(p(1), 11.0); sync.moved(p(3), 12.0)
-        sync.idle(p(5), 13.9999)
+        sync.idle { p(5) to 13.9999 }
         sync.commandEnded(n)
         testScheduler.advanceUntilIdle()
         assertEquals(p(5) to 14.0, camera.center to camera.zoom)
@@ -35,17 +35,57 @@ class CameraSyncTest {
         val sync = CameraSync(camera, this)
         sync.moveStarted(byFinger = true); sync.moved(p(1), 10.0)
         assertTrue(camera.moving)
-        sync.idle(p(1), 10.0)
+        sync.idle { p(1) to 10.0 }
         advanceTimeBy(50)
         assertTrue(camera.moving)
         sync.moveStarted(byFinger = false); sync.moved(p(2), 10.0) // инерция
         advanceTimeBy(500)
         assertTrue(camera.moving)
-        sync.idle(p(3), 10.0)
+        sync.idle { p(3) to 10.0 }
         testScheduler.advanceUntilIdle()
         assertFalse(camera.moving)
         assertEquals(p(3), camera.center)
         assertEquals(0, camera.command)
+    }
+
+    @Test fun `ранняя остановка посреди инерции не сбивает точку`() = runTest {
+        val camera = CameraState(start, 10.0)
+        val sync = CameraSync(camera, this)
+        var real = p(1)
+        sync.moveStarted(byFinger = true); sync.moved(real, 10.0)
+        sync.idle { real to 10.0 } // карта ещё едет, а нового начала движения не будет
+        advanceTimeBy(60)
+        real = p(2); sync.moved(real, 10.0)
+        advanceTimeBy(100)
+        assertTrue(camera.moving)
+        real = p(3)
+        advanceTimeBy(121)
+        testScheduler.advanceUntilIdle()
+        assertFalse(camera.moving)
+        assertEquals(p(3), camera.center)
+    }
+
+    @Test fun `карта поехала после объявленной остановки — точка едет за ней`() = runTest {
+        val camera = CameraState(start, 10.0)
+        val sync = CameraSync(camera, this)
+        sync.changed { p(9) to 10.0 } // руки ещё не было
+        assertEquals(start, camera.center)
+        sync.moveStarted(byFinger = true); sync.moved(p(1), 10.0); sync.idle { p(1) to 10.0 }
+        testScheduler.advanceUntilIdle()
+        sync.changed { p(1) to 10.0 }
+        assertFalse(camera.moving)
+        sync.changed { p(2) to 10.0 }
+        assertTrue(camera.moving)
+        testScheduler.advanceUntilIdle()
+        assertFalse(camera.moving)
+        assertEquals(p(2), camera.center)
+
+        camera.moveTo(p(5)); val n = sync.commandStarted()
+        sync.changed { p(3) to 10.0 }
+        sync.commandEnded(n)
+        sync.changed { p(4) to 10.0 } // хвост нашей же анимации
+        testScheduler.advanceUntilIdle()
+        assertEquals(p(5), camera.center)
     }
 
     @Test fun `палец перехватывает анимацию, а запоздалый ответ о ней ничего не портит`() = runTest {
@@ -60,7 +100,7 @@ class CameraSyncTest {
         sync.commandEnded(second)
         assertEquals(p(2), camera.center)
         assertTrue(camera.moving)
-        sync.idle(p(2), 10.0)
+        sync.idle { p(2) to 10.0 }
         testScheduler.advanceUntilIdle()
         assertFalse(camera.moving)
     }
@@ -68,7 +108,7 @@ class CameraSyncTest {
     @Test fun `кнопка сразу после жеста отменяет его завершение`() = runTest {
         val camera = CameraState(start, 10.0)
         val sync = CameraSync(camera, this)
-        sync.moveStarted(byFinger = true); sync.moved(p(1), 10.0); sync.idle(p(1), 10.0)
+        sync.moveStarted(byFinger = true); sync.moved(p(1), 10.0); sync.idle { p(1) to 10.0 }
         camera.moveTo(p(7)); sync.commandStarted()
         testScheduler.advanceUntilIdle()
         assertEquals(p(7), camera.center)
