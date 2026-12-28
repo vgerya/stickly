@@ -26,6 +26,9 @@ interface PlaceServices {
 
     /** Открыть место в приложении карт (маршрут строится там). false — открыть нечем. */
     fun openInMaps(place: Place): Boolean
+
+    /** Разрешения приложения в настройках системы: после окончательного отказа спросить ещё раз нельзя. */
+    fun openPermissions() {}
 }
 
 sealed interface SearchResult {

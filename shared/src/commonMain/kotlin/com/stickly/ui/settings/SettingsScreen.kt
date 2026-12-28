@@ -7,17 +7,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import com.stickly.res.Res
 import com.stickly.res.app_name
 import com.stickly.res.settings_about
 import com.stickly.res.settings_fix
 import com.stickly.res.settings_how
+import com.stickly.res.settings_licenses
+import com.stickly.res.settings_privacy
 import com.stickly.res.settings_how_limits
 import com.stickly.res.settings_how_samsung
 import com.stickly.res.settings_how_text
@@ -36,6 +41,9 @@ import com.stickly.ui.components.SettingRow
 import com.stickly.ui.screenSidePadding
 import com.stickly.ui.theme.SticklySpacing
 import org.jetbrains.compose.resources.stringResource
+
+private const val PRIVACY_URL = "https://github.com/vgerya/stickly/blob/main/PRIVACY.md"
+private const val LICENSES_URL = "https://github.com/vgerya/stickly/blob/main/THIRD_PARTY.md"
 
 @Composable
 fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (ReliabilityIssue) -> Unit, onBack: () -> Unit, onAddWidget: (() -> Unit)? = null) {
@@ -81,6 +89,14 @@ fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (Rel
                     stringResource(Res.string.app_name), icon = Icons.Rounded.PushPin,
                     supportingText = version?.let { stringResource(Res.string.settings_version, it) },
                 )
+                val links = LocalUriHandler.current
+                listOf(
+                    Triple(Res.string.settings_privacy, Icons.Rounded.PrivacyTip, PRIVACY_URL),
+                    Triple(Res.string.settings_licenses, Icons.AutoMirrored.Rounded.Article, LICENSES_URL),
+                ).forEach { (title, icon, url) ->
+                    IslandDivider()
+                    SettingRow(stringResource(title), icon = icon, onClick = { runCatching { links.openUri(url) } })
+                }
             }
         }
     }

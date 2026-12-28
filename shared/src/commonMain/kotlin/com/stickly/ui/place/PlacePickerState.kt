@@ -30,14 +30,23 @@ class PlacePickerState internal constructor(val camera: CameraState) {
     /** Точка, которой соответствует [address]; null — место на карте ещё не выбирали. */
     var described by mutableStateOf<GeoPoint?>(null)
         private set
-    /** Карту двигали или нажали «Где я»: точка под булавкой — уже выбор. */
-    private var touched by mutableStateOf(false)
+    /** На карту пришли из списка: «Назад» вернёт к нему, а не закроет выбор. */
+    var fromList by mutableStateOf(false)
+        private set
+    /** Карта открылась там, где пользователь бывает, а не просто в городе его часового пояса. */
+    private var anchored = false
     /** Последнее известное «Где я» — для расстояний. */
     var here by mutableStateOf<GeoPoint?>(null)
 
     /** На карте есть что выбирать. */
-    val hasPoint: Boolean get() = touched || described != null || !isAt(startedAt)
+    val hasPoint: Boolean get() = described != null || !isAt(startedAt)
     private var startedAt = camera.center
+
+    /** Показано «Где я», но булавку ещё не поправили. Геолокация приблизительная (до пары километров): это ещё не место. */
+    val approximate: Boolean get() = !hasPoint && here?.let(::isAt) ?: false
+
+    /** Около чего искать; null — не знаем, и город часового пояса за ответ не выдаём. */
+    val near: GeoPoint? get() = here ?: camera.center.takeIf { anchored || hasPoint }
 
     /** Адрес для точки под булавкой ещё не искали. */
     val needsAddress: Boolean get() = hasPoint && !camera.moving && !(described?.let(::isAt) ?: false)
@@ -56,17 +65,31 @@ class PlacePickerState internal constructor(val camera: CameraState) {
         address = place.address
         renamed = false
         described = point
-        searching = false
+        toMap()
         camera.moveTo(point, maxOf(camera.zoom, STREET_ZOOM))
+    }
+
+    fun toMap() {
+        fromList = fromList || searching
+        searching = false
+    }
+
+    /** true — вернулись к списку; false — возвращаться некуда, выбор пора закрыть. */
+    fun back(): Boolean {
+        if (searching || !fromList) return false
+        searching = true
+        return true
     }
 
     fun showHere(point: GeoPoint) {
         here = point
-        touched = true
+        startedAt = point
         renamed = false
+        name = ""
+        address = ""
         described = null
-        searching = false
-        camera.moveTo(point, maxOf(camera.zoom, STREET_ZOOM))
+        toMap()
+        camera.moveTo(point, AREA_ZOOM)
     }
 
     /** Ответ для точки [point]; null — адреса нет, остаётся просто точка. Опоздавший ответ отбрасывается. */
@@ -88,14 +111,15 @@ class PlacePickerState internal constructor(val camera: CameraState) {
     fun zoomBy(delta: Double) = camera.moveTo(camera.center, (camera.zoom + delta).coerceIn(1.0, 19.0))
 
     internal fun encode(): List<String> = listOf(
-        query, searching.toString(), name, address, renamed.toString(), point(described), touched.toString(), point(here),
-        point(camera.center), camera.zoom.toString(), point(startedAt),
+        query, searching.toString(), name, address, renamed.toString(), point(described), fromList.toString(), point(here),
+        point(camera.center), camera.zoom.toString(), point(startedAt), anchored.toString(),
     )
 
     companion object {
         fun create(initial: Place?, recent: List<Place>, zoneId: String): PlacePickerState {
             val start = startPoint(initial, recent, zoneId)
             return PlacePickerState(CameraState(start.point, start.zoom)).apply {
+                anchored = initial?.point != null || recent.any { it.point != null }
                 val point = initial?.point
                 if (point != null) {
                     described = point
@@ -110,8 +134,9 @@ class PlacePickerState internal constructor(val camera: CameraState) {
         internal fun decode(parts: List<String>): PlacePickerState? = try {
             PlacePickerState(CameraState(point(parts[8])!!, parts[9].toDouble())).apply {
                 query = parts[0]; searching = parts[1].toBoolean(); name = parts[2]; address = parts[3]; renamed = parts[4].toBoolean()
-                described = point(parts[5]); touched = parts[6].toBoolean(); here = point(parts[7])
+                described = point(parts[5]); fromList = parts[6].toBoolean(); here = point(parts[7])
                 startedAt = point(parts[10])!!
+                anchored = parts.getOrNull(11).toBoolean()
             }
         } catch (_: Exception) { null }
 

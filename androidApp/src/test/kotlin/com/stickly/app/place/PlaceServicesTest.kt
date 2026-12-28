@@ -173,4 +173,13 @@ class PlaceServicesTest {
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
         assertEquals(LocateResult.Denied, services { emptyList() }.locate())
     }
+
+    @Test fun `ближние не вытесняют лучшие ответы общего поиска`() {
+        val here = GeoPoint(55.75, 37.61)
+        val close = (1..10).map { Place("Рядом $it", point = GeoPoint(55.75 + it * 0.001, 37.61)) }
+        val world = (1..10).map { Place("Нужное $it", point = GeoPoint(59.9 + it * 0.001, 30.3)) }
+        val merged = SystemGeocoding.merge(here, Result.success(close.reversed()), Result.success(world)).map { it.name }
+        assertEquals((1..5).map { "Рядом $it" } + (1..5).map { "Нужное $it" }, merged)
+        assertEquals(world.map { it.name }, SystemGeocoding.merge(null, null, Result.success(world)).map { it.name })
+    }
 }

@@ -103,13 +103,17 @@ class SystemGeocoding(context: Context, private val locale: () -> Locale = Local
 
         private const val LIMIT = 10
         private const val DESCRIBE = 3
+        private const val CLOSE = 5
         private const val NEAR_KM = 60.0
 
-        /** Ближние по расстоянию, затем остальные в порядке поиска. Хватает одного удачного ответа из двух. */
+        /**
+         * Ближние по расстоянию, но не больше [CLOSE]: общий поиск упорядочен по уместности, и его первые ответы
+         * обязаны остаться на виду. Хватает одного удачного ответа из двух.
+         */
         internal fun merge(near: GeoPoint?, local: Result<List<Place>>?, everywhere: Result<List<Place>>): List<Place> {
             if (everywhere.isFailure && local?.isSuccess != true) everywhere.getOrThrow()
             val close = local?.getOrNull().orEmpty().sortedBy { near!!.distanceTo(it.point!!) }
-            return AddressText.distinct(close + everywhere.getOrNull().orEmpty()).take(LIMIT)
+            return AddressText.distinct(close.take(CLOSE) + everywhere.getOrNull().orEmpty() + close.drop(CLOSE)).take(LIMIT)
         }
     }
 }

@@ -9,7 +9,6 @@ import androidx.core.app.NotificationCompat
 import com.stickly.app.R
 import com.stickly.core.data.RecurrenceCodec
 import com.stickly.core.engine.PinnedState
-import com.stickly.core.model.GeoPoint
 import com.stickly.core.model.Place
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
@@ -52,7 +51,7 @@ class ReminderNotifications(private val context: Context) {
     /** Меняется, только когда меняется видимое содержимое или то, на что действуют кнопки. */
     fun contentKey(item: PinnedItem): String = with(item.reminder) {
         "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}|$folderId" +
-            (place?.let { "|$it" } ?: "") // без места ключ прежний: после обновления висящее не перевыпускается зря
+            (place?.let { "|${it.name}" } ?: "") // без места ключ прежний: после обновления висящее не перевыпускается зря
     }
 
     fun build(item: PinnedItem, alert: Boolean): Notification {
@@ -144,11 +143,8 @@ class ReminderNotifications(private val context: Context) {
         putString("snoozedUntil", r.snoozedUntil?.toString())
         putLong("createdAt", r.createdAt.toEpochMilliseconds())
         r.folderId?.let { putLong("folderId", it) }
-        r.place?.let { place ->
-            putString("placeName", place.name)
-            putString("placeAddress", place.address)
-            place.point?.let { putDoubleArray("placePoint", doubleArrayOf(it.lat, it.lon)) }
-        }
+        // Только название, оно и так на виду: адрес и координаты из уведомления прочли бы часы и другие слушатели.
+        r.place?.let { putString("placeName", it.name) }
         putString("occurrence", item.state.occurrence.toString())
         putInt("missed", item.state.missed)
         putString("eventAt", item.state.eventAt.toString())
@@ -176,9 +172,7 @@ class ReminderNotifications(private val context: Context) {
                 heldThrough = occurrence,
                 createdAt = Instant.fromEpochMilliseconds(content.getLong("createdAt")),
                 folderId = if (content.containsKey("folderId")) content.getLong("folderId") else null,
-                place = content.getString("placeName")?.let { name ->
-                    Place(name, content.getString("placeAddress").orEmpty(), content.getDoubleArray("placePoint")?.let { GeoPoint(it[0], it[1]) })
-                },
+                place = content.getString("placeName")?.let { Place(it) },
             ),
             PinnedState(occurrence, content.getInt("missed"), Instant.parse(text("eventAt")), Instant.parse(text("pinnedAt"))),
         )

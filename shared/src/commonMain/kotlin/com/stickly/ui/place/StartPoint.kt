@@ -7,6 +7,8 @@ import com.stickly.core.model.Place
 data class StartPoint(val point: GeoPoint, val zoom: Double)
 
 const val STREET_ZOOM = 16.0
+/** Район: столько и знает приблизительная геолокация. */
+internal const val AREA_ZOOM = 13.0
 private const val DISTRICT_ZOOM = 13.0
 private const val CITY_ZOOM = 10.0
 

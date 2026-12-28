@@ -94,6 +94,7 @@ import com.stickly.res.Res
 import com.stickly.res.action_back
 import com.stickly.res.place_choose
 import com.stickly.res.place_clear
+import com.stickly.res.place_hint_approximate
 import com.stickly.res.place_hint_offline
 import com.stickly.res.place_hint_pan
 import com.stickly.res.place_km
@@ -112,6 +113,7 @@ import com.stickly.res.place_on_map
 import com.stickly.res.place_recent
 import com.stickly.res.place_retry
 import com.stickly.res.place_search
+import com.stickly.res.place_settings
 import com.stickly.res.place_search_words
 import com.stickly.res.place_unnamed
 import com.stickly.res.place_use_words
@@ -137,7 +139,7 @@ import org.jetbrains.compose.resources.stringResource
 private const val TYPING_PAUSE_MS = 400L
 private const val SETTLE_PAUSE_MS = 300L
 private const val ADDRESS_TIMEOUT_MS = 4_000L
-/** Сначала клавиатура и список, потом карта под ними: к выбору результата она уже готова. */
+/** Сначала список, потом карта под ним: к выбору результата она уже готова. */
 private const val MAP_WARMUP_MS = 600L
 private const val NOTICE_MS = 6_000L
 
@@ -170,7 +172,8 @@ fun PlacePicker(services: PlaceServices?, initial: Place?, recent: List<Place>, 
     val searching = services == null || state.searching
     val query = state.query.trim()
 
-    BackHandler { onBack() }
+    fun back() { if (!state.back()) onBack() }
+    BackHandler { back() }
     LaunchedEffect(Unit) { if (searching) fieldFocus.requestFocus() }
     LaunchedEffect(notice) { if (notice != null) { delay(NOTICE_MS); notice = null } }
 
@@ -179,11 +182,11 @@ fun PlacePicker(services: PlaceServices?, initial: Place?, recent: List<Place>, 
         if (services == null || !searching || query.isEmpty()) { results = null; loading = false; return@LaunchedEffect }
         loading = true
         delay(TYPING_PAUSE_MS)
-        results = orElse(SearchResult.Unavailable) { services.search(query, state.here ?: state.camera.center) }
+        results = orElse(SearchResult.Unavailable) { services.search(query, state.near) }
         loading = false
     }
 
-    fun toMap() { focus.clearFocus(); state.searching = false }
+    fun toMap() { focus.clearFocus(); state.toMap() }
     fun choose(place: Place) = when {
         place.point == null || services == null -> onPick(place)
         else -> { focus.clearFocus(); state.show(place) }
@@ -207,15 +210,17 @@ fun PlacePicker(services: PlaceServices?, initial: Place?, recent: List<Place>, 
         SearchField(
             state.query, { state.query = it },
             hint = stringResource(if (services == null) Res.string.place_search_words else Res.string.place_search),
-            onFocus = { state.searching = true }, onBack = onBack,
+            onFocus = { state.searching = true }, onBack = ::back,
             onDone = { if (services == null && query.isNotEmpty()) onPick(Place(query)) else focus.clearFocus() },
             modifier = Modifier.focusRequester(fieldFocus),
         )
-        notice?.let { Notice(stringResource(it)) }
+        notice?.let { Notice(stringResource(it), if (it == Res.string.place_locate_denied) ({ services?.openPermissions() }) else null) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (services != null) {
                 var warm by rememberSaveable { mutableStateOf(!searching) }
-                LaunchedEffect(Unit) { delay(MAP_WARMUP_MS); warm = true }
+                // Пишут словами — карта не нужна, и сеть не трогаем. Есть что показать — готовим заранее.
+                val found = (results as? SearchResult.Found)?.places?.isNotEmpty() == true
+                LaunchedEffect(found, searching) { if (!searching) warm = true else if (found) { delay(MAP_WARMUP_MS); warm = true } }
                 if (warm || !searching) Box(if (searching) Modifier.clearAndSetSemantics {} else Modifier) {
                     MapPane(services, state, locating, ::locate, onPick)
                 }
@@ -266,14 +271,17 @@ private fun SearchField(
 }
 
 @Composable
-private fun Notice(text: String) {
-    Text(
-        text,
+private fun Notice(text: String, onSettings: (() -> Unit)?) {
+    Column(
         Modifier.fillMaxWidth().padding(horizontal = SticklySpacing.screen).padding(bottom = SticklySpacing.s).clip(SticklyShapes.fab)
-            .background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = SticklySpacing.l, vertical = SticklySpacing.m)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
-    )
+            .background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = SticklySpacing.l, vertical = SticklySpacing.m),
+    ) {
+        Text(
+            text, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+        if (onSettings != null) SticklyButton(stringResource(Res.string.place_settings), onSettings, style = SticklyButtonStyle.TEXT)
+    }
 }
 
 @Composable
@@ -466,7 +474,7 @@ private fun PlaceCard(state: PlacePickerState, waiting: Boolean, onChoose: () ->
         verticalArrangement = Arrangement.spacedBy(SticklySpacing.m),
     ) {
         if (!state.hasPoint) {
-            Text(stringResource(Res.string.place_hint_pan), style = type.bodyLarge, color = scheme.onSurfaceVariant)
+            Text(stringResource(if (state.approximate) Res.string.place_hint_approximate else Res.string.place_hint_pan), style = type.bodyLarge, color = scheme.onSurfaceVariant)
             return@Column
         }
         val looking = state.camera.moving || state.needsAddress

@@ -258,7 +258,10 @@ class PlaceScreensTest {
 
     @Test fun locateShowsAddressAndDistances() {
         start(); openPicker(); tap("Где я")
-        await("Тверской район, Москва")
+        rule.onNodeWithText("Вы примерно здесь", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Выбрать").assertDoesNotExist()
+        shot("here_light")
+        drag()
         rule.onNodeWithText("Выбрать").assertIsEnabled()
         field("Адрес или название").performClick(); search("Стомат")
         rule.onNodeWithText("1,1 км").assertExists()
@@ -268,6 +271,7 @@ class PlaceScreensTest {
         fake.here = LocateResult.Denied
         start(); openPicker(); tap("Где я")
         rule.onNodeWithText("Без доступа к геолокации", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Открыть настройки").assertIsDisplayed()
         search("Стомат"); rule.onNodeWithText("Стоматолог и Ко").assertExists()
     }
 
@@ -285,6 +289,9 @@ class PlaceScreensTest {
 
     @Test fun backKeepsDraft() {
         start(); openPicker(); search("Стомат"); tap("Стоматология «Улыбка»")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        rule.onNodeWithText("Стоматолог и Ко").assertIsDisplayed() // сначала — к результатам
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
         rule.onNodeWithText("Врач").assertExists()

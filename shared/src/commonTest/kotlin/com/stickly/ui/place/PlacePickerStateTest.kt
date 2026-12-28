@@ -57,9 +57,43 @@ class PlacePickerStateTest {
 
     @Test fun pointWithoutAddressIsStillChosen() {
         val s = new()
-        s.showHere(GeoPoint(-0.5, 10.123456))
+        s.camera.onGesture(GeoPoint(-0.5, 10.123456), 15.0, moving = false)
         s.describe(GeoPoint(-0.5, 10.123456), null)
         assertEquals(Place("Точка", "-0.50000, 10.12346", GeoPoint(-0.5, 10.123456)), s.result("Точка"))
+    }
+
+    /** Приблизительная геолокация ошибается на километры: сама по себе она ещё не место. */
+    @Test fun hereIsNotAChoiceUntilPinIsMoved() {
+        val s = new(clinic)
+        s.showHere(GeoPoint(55.70, 37.50))
+        assertTrue(s.approximate)
+        assertFalse(s.needsAddress)
+        assertNull(s.result("Точка"))
+        assertEquals(AREA_ZOOM, s.camera.zoom)
+        s.camera.onGesture(GeoPoint(55.701, 37.501), 15.0, moving = false)
+        assertFalse(s.approximate)
+        assertTrue(s.needsAddress)
+        assertEquals("Точка", s.result("Точка")?.name)
+    }
+
+    @Test fun searchIsNotPulledToTimeZoneCity() {
+        val s = new()
+        assertNull(s.near)
+        s.camera.onGesture(GeoPoint(59.93, 30.33), 12.0, moving = false)
+        assertEquals(GeoPoint(59.93, 30.33), s.near)
+        val known = PlacePickerState.create(null, listOf(clinic), "Europe/Moscow")
+        assertEquals(clinic.point, known.near)
+        assertEquals(clinic.point, PlacePickerState.decode(known.encode())!!.near)
+    }
+
+    @Test fun backReturnsToListOnlyWhenCameFromIt() {
+        val s = new()
+        assertFalse(s.back())
+        s.show(clinic)
+        assertTrue(s.back())
+        assertTrue(s.searching)
+        assertFalse(s.back())
+        assertFalse(new(clinic).back())
     }
 
     @Test fun survivesEncoding() {

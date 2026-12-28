@@ -2,6 +2,8 @@ package com.stickly.app.place
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -66,6 +68,11 @@ class AndroidPlaceServices(
         } catch (_: RuntimeException) { // нет приложения или оно закрыто для нас
             false
         }
+    }
+
+    override fun openPermissions() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     private companion object {

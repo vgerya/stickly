@@ -174,6 +174,24 @@ class DatabaseRecoveryTest {
         assertTrue("Таблетки" in second.titles())
     }
 
+    @Test fun `из шторки возвращается название места, но адреса и координат в уведомлении нет`() = runBlocking {
+        val place = com.stickly.core.model.Place("Аптека", "Садовая, 5", com.stickly.core.model.GeoPoint(50.45, 30.52))
+        val id = start().save(daily.copy(place = place))
+        awaitCopy()
+        val extras = manager.activeNotifications.single().notification.extras.also { it.keySet() }
+        fun dump(b: android.os.Bundle): String = b.keySet().joinToString { k ->
+            @Suppress("DEPRECATION") when (val v = b.get(k)) { is android.os.Bundle -> dump(v); is DoubleArray -> v.joinToString(); else -> "$v" }
+        }
+        val all = dump(extras)
+        assertTrue("Аптека" in all)
+        assertTrue("Садовая" !in all && "50.45" !in all, all)
+        main.writeBytes(ByteArray(main.length().toInt()) { (it * 31).toByte() })
+        copy.delete()
+        val second = start()
+        second.resync()
+        assertEquals(com.stickly.core.model.Place("Аптека"), second.get(id)?.place)
+    }
+
     private fun spoilPageWith(text: String) {
         val bytes = main.readBytes()
         val size = ((bytes[16].toInt() and 0xff) shl 8) or (bytes[17].toInt() and 0xff)

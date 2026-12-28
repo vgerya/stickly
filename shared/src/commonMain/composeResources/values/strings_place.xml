@@ -28,6 +28,8 @@
     <string name="place_map_failed">Карта не загрузилась</string>
     <string name="place_map_failed_text">Похоже, нет сети. Место можно записать словами — в строке поиска.</string>
     <string name="place_hint_pan">Подвиньте карту под булавку или найдите место поиском.</string>
+    <string name="place_hint_approximate">Вы примерно здесь. Подвиньте карту, чтобы булавка указала точное место.</string>
+    <string name="place_settings">Открыть настройки</string>
     <string name="place_looking">Ищем адрес…</string>
     <string name="place_name">Название места</string>
     <string name="place_unnamed">Точка на карте</string>

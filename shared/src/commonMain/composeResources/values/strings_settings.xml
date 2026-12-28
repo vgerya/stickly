@@ -33,4 +33,6 @@
     <string name="onboarding_text">Stickly держит напоминания в шторке. Для этого нужны уведомления.</string>
     <string name="onboarding_enable">Включить уведомления</string>
     <string name="onboarding_later">Позже</string>
+    <string name="settings_privacy">Политика конфиденциальности</string>
+    <string name="settings_licenses">Лицензии и данные карт</string>
 </resources>
