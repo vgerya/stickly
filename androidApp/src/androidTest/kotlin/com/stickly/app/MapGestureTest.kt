@@ -1,6 +1,7 @@
 package com.stickly.app
 
 import android.content.Context
+import android.graphics.PointF
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
@@ -57,12 +58,13 @@ class MapGestureTest {
             onMain { find(root)!!.getMapAsync(ready::set) }
             assertTrue(await(30_000) { ready.get() != null })
             val map = ready.get()
-            val (w, h) = onMain { root.width to root.height }
+            val (w, h) = onMain { find(root)!!.let { it.width to it.height } }
             assertTrue(await(90_000) {
                 map.style?.isFullyLoaded == true &&
                     map.queryRenderedFeatures(RectF(w * .25f, h * .25f, w * .75f, h * .75f)).size > 10
             })
-            fun center() = map.cameraPosition.target!!.let { GeoPoint(it.latitude, it.longitude) }
+            // То, что видно в середине экрана: cameraPosition отдаёт запомненное.
+            fun center() = map.projection.fromScreenLocation(PointF(w / 2f, h / 2f)).let { GeoPoint(it.latitude, it.longitude) }
 
             val bad = mutableListOf<String>()
             var ignored = 0

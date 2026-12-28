@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
+import android.graphics.PointF
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -220,8 +221,14 @@ private class MapHolder(private val context: Context, private val camera: Camera
             ready.addOnCameraMoveStartedListener {
                 sync.moveStarted(it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE)
             }
+            val position = { ready.center() to ready.cameraPosition.zoom }
+            var width = 0; var height = 0
             ready.addOnCameraMoveListener { sync.moved(ready.center(), ready.cameraPosition.zoom) }
-            ready.addOnCameraIdleListener { sync.idle { ready.center() to ready.cameraPosition.zoom } }
+            ready.addOnCameraIdleListener { width = view.width; height = view.height; sync.idle(position) }
+            // Новый размер (клавиатура, поворот) тоже двигает камеру; точку тогда вернёт jump().
+            val late = { if (!closed && view.width == width && view.height == height) sync.changed(position) }
+            view.addOnCameraIsChangingListener { late() }
+            view.addOnCameraDidChangeListener { late() }
             map = ready
             followed = camera.command
             jump()
@@ -279,8 +286,10 @@ private class MapHolder(private val context: Context, private val camera: Camera
 
     private fun target() = CameraUpdateFactory.newLatLngZoom(LatLng(camera.center.lat, camera.center.lon), camera.zoom)
 
+    /** Точка под булавкой. Спрашиваем проекцию: cameraPosition отдаёт запомненное значение и после броска отстаёт. */
     private fun MapLibreMap.center(): GeoPoint {
-        val target = cameraPosition.target ?: return camera.center
+        val target = (if (closed || view.width == 0 || view.height == 0) null
+            else projection.fromScreenLocation(PointF(view.width / 2f, view.height / 2f))) ?: return camera.center
         return GeoPoint(target.latitude, wrapLongitude(target.longitude))
     }
 

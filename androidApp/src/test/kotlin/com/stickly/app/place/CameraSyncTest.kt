@@ -65,6 +65,29 @@ class CameraSyncTest {
         assertEquals(p(3), camera.center)
     }
 
+    @Test fun `карта поехала после объявленной остановки — точка едет за ней`() = runTest {
+        val camera = CameraState(start, 10.0)
+        val sync = CameraSync(camera, this)
+        sync.changed { p(9) to 10.0 } // руки ещё не было
+        assertEquals(start, camera.center)
+        sync.moveStarted(byFinger = true); sync.moved(p(1), 10.0); sync.idle { p(1) to 10.0 }
+        testScheduler.advanceUntilIdle()
+        sync.changed { p(1) to 10.0 }
+        assertFalse(camera.moving)
+        sync.changed { p(2) to 10.0 }
+        assertTrue(camera.moving)
+        testScheduler.advanceUntilIdle()
+        assertFalse(camera.moving)
+        assertEquals(p(2), camera.center)
+
+        camera.moveTo(p(5)); val n = sync.commandStarted()
+        sync.changed { p(3) to 10.0 }
+        sync.commandEnded(n)
+        sync.changed { p(4) to 10.0 } // хвост нашей же анимации
+        testScheduler.advanceUntilIdle()
+        assertEquals(p(5), camera.center)
+    }
+
     @Test fun `палец перехватывает анимацию, а запоздалый ответ о ней ничего не портит`() = runTest {
         val camera = CameraState(start, 10.0)
         val sync = CameraSync(camera, this)

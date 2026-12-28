@@ -2,6 +2,7 @@ package com.stickly.app.place
 
 import com.stickly.core.model.GeoPoint
 import com.stickly.ui.place.CameraState
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,6 +17,8 @@ class CameraSync(private val camera: CameraState, private val scope: CoroutineSc
     private var commands = 0
     private var programmatic = false
     private var gesture = false
+    /** Последней карту двигала рука, а не мы: её запоздалое движение тоже наше дело. */
+    private var byHand = false
     private var settling: Job? = null
 
     /** Начали перемещение сами. Возвращает номер для [commandEnded]: ответ о прежней анимации приходит с опозданием. */
@@ -23,6 +26,7 @@ class CameraSync(private val camera: CameraState, private val scope: CoroutineSc
         settling?.cancel()
         programmatic = true
         gesture = false
+        byHand = false
         return ++commands
     }
 
@@ -35,6 +39,7 @@ class CameraSync(private val camera: CameraState, private val scope: CoroutineSc
         if (programmatic) return
         settling?.cancel()
         gesture = true
+        byHand = true
     }
 
     fun moved(center: GeoPoint, zoom: Double) {
@@ -63,5 +68,22 @@ class CameraSync(private val camera: CameraState, private val scope: CoroutineSc
         }
     }
 
-    companion object { val SETTLE = 120.milliseconds }
+    /**
+     * Карта сдвинулась, хотя уже объявила об остановке: MapLibre такие движения обычным слушателям не сообщает.
+     * Сюда приходит любое событие камеры, поэтому здесь отсеивается всё, кроме продолжения жеста.
+     */
+    fun changed(position: () -> Pair<GeoPoint, Double>) {
+        if (gesture || programmatic || !byHand) return
+        val (center, zoom) = position()
+        if (center.distanceTo(camera.center) < SAME_METERS && abs(zoom - camera.zoom) < SAME_ZOOM) return
+        gesture = true
+        camera.onGesture(center, zoom, moving = true)
+        idle(position)
+    }
+
+    companion object {
+        val SETTLE = 120.milliseconds
+        private const val SAME_METERS = 0.5
+        private const val SAME_ZOOM = 0.001
+    }
 }
