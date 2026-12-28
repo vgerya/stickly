@@ -253,6 +253,7 @@ private fun OccurrenceCard(
         onClick = { onOpen(reminder.id) },
         notes = reminder.notes,
         repeatText = reminder.recurrence?.let { recurrenceText(it, reminder.startDate) },
+        placeText = reminder.place?.name,
         folderText = folderText,
         missedText = if (missed > 0) stringResource(Res.string.calendar_missed, missed) else null,
         onLongClick = { onActions(reminder.id) },

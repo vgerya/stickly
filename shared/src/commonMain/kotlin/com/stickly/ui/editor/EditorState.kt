@@ -3,7 +3,9 @@ package com.stickly.ui.editor
 import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
+import com.stickly.core.model.GeoPoint
 import com.stickly.core.model.MonthlyMode
+import com.stickly.core.model.Place
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
@@ -75,6 +77,7 @@ data class EditorState(
     val folderId: Long? = null,
     /** Цвет выбран руками (или был у сохранённого): группа его уже не меняет. */
     val colorChosen: Boolean = false,
+    val place: Place? = null,
 ) {
     val canSave: Boolean get() = title.isNotBlank()
 
@@ -207,6 +210,7 @@ data class EditorState(
             snoozedUntil = original?.snoozedUntil,
             createdAt = original?.createdAt ?: now,
             folderId = folderId,
+            place = place,
         )
     }
 
@@ -223,6 +227,7 @@ data class EditorState(
         quick?.name.orEmpty(), repeat.name, interval.toString(), weekDays.joinToString(",") { it.name }, monthly.name,
         dates.joinToString(","), end.name, until?.toString().orEmpty(), count.toString(),
         folderId?.toString().orEmpty(), colorChosen.toString(),
+        place?.name.orEmpty(), place?.address.orEmpty(), place?.point?.lat?.toString().orEmpty(), place?.point?.lon?.toString().orEmpty(),
     )
 
     companion object {
@@ -254,7 +259,7 @@ data class EditorState(
             val base = EditorState(
                 title = reminder.title, notes = reminder.notes, color = reminder.color,
                 date = start, time = reminder.time, allDay = reminder.allDay, leadMinutes = reminder.leadMinutes,
-                folderId = reminder.folderId, colorChosen = true,
+                folderId = reminder.folderId, colorChosen = true, place = reminder.place,
             )
             return when (val r = reminder.recurrence) {
                 null -> base
@@ -281,6 +286,13 @@ data class EditorState(
         fun quickOptions(now: LocalDateTime): List<QuickTime> =
             QuickTime.entries.filter { it != QuickTime.EVENING || now.time < EVENING }
 
+        private fun place(parts: List<String>): Place? {
+            val name = parts.getOrNull(0)?.ifEmpty { null } ?: return null
+            val lat = parts.getOrNull(2)?.toDoubleOrNull()
+            val lon = parts.getOrNull(3)?.toDoubleOrNull()
+            return Place(name, parts.getOrNull(1).orEmpty(), if (lat != null && lon != null) GeoPoint(lat, lon) else null)
+        }
+
         /** null — сохранено другой версией приложения. */
         fun decode(parts: List<String>): EditorState? = try {
             EditorState(
@@ -291,8 +303,9 @@ data class EditorState(
                 weekDays = parts[10].split(',').map(DayOfWeek::valueOf).toSet(), monthly = MonthlyChoice.valueOf(parts[11]),
                 dates = parts[12].split(',').map { LocalDate.parse(it) }.toSet(), end = EndKind.valueOf(parts[13]),
                 until = parts[14].ifEmpty { null }?.let { LocalDate.parse(it) }, count = parts[15].toInt(),
-                // Последних двух частей нет в черновике версии 1.0.
+                // Группы и цвета нет в черновике версии 1.0, места — в 1.1.
                 folderId = parts.getOrNull(16)?.toLongOrNull(), colorChosen = parts.getOrNull(17)?.toBoolean() ?: true,
+                place = place(parts.drop(18)),
             )
         } catch (_: IllegalArgumentException) { null } catch (_: IndexOutOfBoundsException) { null }
     }
