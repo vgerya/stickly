@@ -42,4 +42,5 @@
     <string name="widget_preview_first_time">Сегодня, 09:00</string>
     <string name="widget_preview_second">Созвон с дизайнером</string>
     <string name="widget_preview_second_time">Сегодня, 18:00</string>
+    <string name="map_attribution" translatable="false">© OpenStreetMap · OpenMapTiles · OpenFreeMap</string>
 </resources>

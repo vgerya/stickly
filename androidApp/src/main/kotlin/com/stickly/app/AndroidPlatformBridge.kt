@@ -9,11 +9,13 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import com.stickly.app.place.AndroidPlaceServices
 import com.stickly.app.platform.ReminderNotifications
 import com.stickly.app.platform.WakeScheduler
 import com.stickly.app.widget.HomeWidgets
 import com.stickly.ui.PlatformBridge
 import com.stickly.ui.ReliabilityIssue
+import com.stickly.ui.place.PlaceServices
 
 /**
  * [requestNotifications] показывает системный запрос разрешения и возвращает true,
@@ -31,6 +33,10 @@ class AndroidPlatformBridge(
 
     override val canAddWidget: Boolean get() = HomeWidgets.canPin(context)
     override fun addWidget(folderId: Long?) = (context.applicationContext as SticklyApplication).addWidget(folderId)
+
+    override val places: PlaceServices by lazy {
+        AndroidPlaceServices(context, (context.applicationContext as SticklyApplication).locationPermission)
+    }
 
     override fun reliabilityIssues(): List<ReliabilityIssue> = buildList {
         if (!notifications.canPost()) add(ReliabilityIssue.NOTIFICATIONS_DISABLED)

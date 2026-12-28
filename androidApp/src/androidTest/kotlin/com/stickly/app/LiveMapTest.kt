@@ -1,0 +1,159 @@
+package com.stickly.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.RectF
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.test.platform.app.InstrumentationRegistry
+import com.stickly.app.place.AndroidPlaceServices
+import com.stickly.app.place.LocationPermission
+import com.stickly.app.place.PhotonGeocoding
+import com.stickly.core.model.GeoPoint
+import com.stickly.ui.place.CameraState
+import com.stickly.ui.theme.SticklyTheme
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+
+/** Настоящая карта из сети. Запускает workflow maps.yml; снимки складываются в файлы приложения. */
+class LiveMapTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val services = AndroidPlaceServices(context, LocationPermission(context))
+    private val moscow = GeoPoint(55.7520, 37.6175)
+    private val camera = CameraState(moscow, 15.0)
+    private var visible by mutableStateOf(true)
+    private var dark by mutableStateOf(false)
+
+    @Before fun russian() = Locale.setDefault(Locale("ru", "RU"))
+
+    private fun open() = rule.setContent {
+        SticklyTheme(dark) {
+            Box(Modifier.fillMaxSize()) { if (visible) services.Map(camera, Modifier.fillMaxSize().testTag("map")) }
+        }
+    }
+
+    private fun find(view: View): MapView? = view as? MapView
+        ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+
+    private fun mapView(): MapView? = find(rule.activity.window.decorView)
+
+    private fun map(): MapLibreMap {
+        val ready = AtomicReference<MapLibreMap>()
+        rule.runOnUiThread { assertNotNull(mapView()).getMapAsync(ready::set) }
+        rule.waitUntil(30_000) { ready.get() != null }
+        return ready.get()
+    }
+
+    /** Стиль загружен, и в середине экрана нарисованы настоящие дома и улицы. */
+    private fun waitDrawn(map: MapLibreMap) = rule.waitUntil(90_000) {
+        rule.runOnUiThread {
+            val view = mapView() ?: return@runOnUiThread false
+            val w = view.width; val h = view.height
+            map.style?.isFullyLoaded == true && w > 0 &&
+                map.queryRenderedFeatures(RectF(w * .25f, h * .25f, w * .75f, h * .75f)).size > 10
+        }
+    }
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(3_000) // подписи проявляются плавно
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        val dir = File(context.getExternalFilesDir(null), "maps").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun near(a: GeoPoint, b: GeoPoint, meters: Double) =
+        assertTrue(a.distanceTo(b) < meters, "расхождение ${a.distanceTo(b)} м")
+
+    private fun MapLibreMap.centerNow(): GeoPoint = rule.runOnUiThread { cameraPosition.target!!.let { GeoPoint(it.latitude, it.longitude) } }
+
+    @Test fun drawsMovesAndReopens() {
+        open()
+        val map = map()
+        waitDrawn(map)
+        assertFalse(camera.failed)
+        near(moscow, map.centerNow(), 5.0)
+        shot("light")
+
+        rule.onNodeWithTag("map").performTouchInput { swipeLeft(durationMillis = 400) }
+        rule.waitUntil(10_000) { camera.center.distanceTo(moscow) > 100 && !camera.moving }
+        near(camera.center, map.centerNow(), 5.0)
+        assertEquals(0, camera.command)
+
+        val kazan = GeoPoint(55.7963, 49.1064)
+        rule.runOnUiThread { camera.moveTo(kazan, 14.0) }
+        rule.waitUntil(20_000) { map.centerNow().distanceTo(kazan) < 5 }
+        assertEquals(kazan, camera.center)
+        assertTrue(abs(camera.zoom - 14.0) < 0.001)
+        assertFalse(camera.moving)
+        waitDrawn(map)
+
+        rule.runOnUiThread { dark = true }
+        Thread.sleep(1_000)
+        waitDrawn(map)
+        shot("dark")
+
+        // «Повторить» и повторное открытие экрана создают карту заново.
+        repeat(2) {
+            rule.runOnUiThread { visible = false }
+            rule.waitUntil(5_000) { rule.runOnUiThread { mapView() == null } }
+            rule.runOnUiThread { visible = true }
+            rule.waitUntil(5_000) { rule.runOnUiThread { mapView() != null } }
+        }
+        val again = map()
+        waitDrawn(again)
+        near(kazan, again.centerNow(), 5.0)
+    }
+
+    @Test fun survivesLeavingTheApp() {
+        open()
+        waitDrawn(map())
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        waitDrawn(map())
+        rule.activityRule.scenario.recreate()
+    }
+
+    /** Формат ответа настоящего Photon. Его недоступность — не наша ошибка: тогда проверка пропускается. */
+    @Test fun photonAnswerIsUnderstood() = runBlocking {
+        val photon = PhotonGeocoding("Stickly/ci (+https://github.com/vgerya/stickly)")
+        val found = try {
+            photon.search("Третьяковская галерея", moscow)
+        } catch (e: IOException) {
+            Log.w("LiveMapTest", "Photon не ответил")
+            Assume.assumeNoException(e)
+            return@runBlocking
+        }
+        assertTrue(found.isNotEmpty())
+        assertTrue(found.all { it.name.isNotBlank() && it.point?.isValid == true })
+    }
+}
