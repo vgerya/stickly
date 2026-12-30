@@ -12,6 +12,6 @@ while IFS= read -r so; do
   while read -r align; do
     if (( align < 0x4000 )); then echo "::error::${so#"$dir"/}: выравнивание $align, нужно не меньше 0x4000"; bad=1; fi
   done < <(readelf -lW "$so" | awk '$1 == "LOAD" { print $NF }')
-done < <(find "$dir" -path '*64*' -name '*.so')
+done < <(find "$dir" -path '*/lib/*64*/*.so') # только имя процессора: «64» бывает и в имени временной папки
 if [ "$bad" = 0 ]; then echo "$file: $actual, 16 КБ — в порядке"; fi
 exit "$bad"

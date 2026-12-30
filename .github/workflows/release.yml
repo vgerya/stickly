@@ -70,8 +70,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x gradlew
 
+      # Образ Android для тестов: реже качать — реже ловить отказ Maven Central.
+      - uses: actions/cache@v5
+        with: { path: ~/.m2/repository/org/robolectric, key: "robolectric-${{ hashFiles('gradle/libs.versions.toml') }}" }
       - name: Tests
-        run: ./gradlew :shared:verifySqlDelightMigration :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+        run: if [ -x .github/scripts/run-tests.sh ]; then .github/scripts/run-tests.sh; else ./gradlew :shared:verifySqlDelightMigration :shared:testDebugUnitTest :androidApp:testDebugUnitTest; fi
 
       - name: Build signed APK and AAB
         env:
