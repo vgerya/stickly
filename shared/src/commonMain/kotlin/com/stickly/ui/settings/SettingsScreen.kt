@@ -9,12 +9,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import com.stickly.res.Res
@@ -24,18 +30,21 @@ import com.stickly.res.privacy_anchor
 import com.stickly.res.settings_about
 import com.stickly.res.settings_fix
 import com.stickly.res.settings_how
-import com.stickly.res.settings_language
-import com.stickly.res.settings_licenses
-import com.stickly.res.settings_privacy
 import com.stickly.res.settings_how_limits
 import com.stickly.res.settings_how_samsung
 import com.stickly.res.settings_how_text
+import com.stickly.res.settings_language
+import com.stickly.res.settings_licenses
+import com.stickly.res.settings_privacy
 import com.stickly.res.settings_reliability
 import com.stickly.res.settings_title
 import com.stickly.res.settings_version
 import com.stickly.res.settings_widget
 import com.stickly.res.settings_widget_add
 import com.stickly.res.settings_widget_text
+import com.stickly.res.sound_settings
+import com.stickly.res.sound_settings_text
+import com.stickly.res.sound_title
 import com.stickly.ui.ReliabilityIssue
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
@@ -43,6 +52,9 @@ import com.stickly.ui.components.LargeTitleScaffold
 import com.stickly.ui.components.SectionHeader
 import com.stickly.ui.components.SettingRow
 import com.stickly.ui.screenSidePadding
+import com.stickly.ui.sound.SoundServices
+import com.stickly.ui.sound.SoundSheet
+import com.stickly.ui.sound.soundName
 import com.stickly.ui.theme.SticklySpacing
 import org.jetbrains.compose.resources.stringResource
 
@@ -52,7 +64,7 @@ private const val LICENSES_URL = "https://github.com/vgerya/stickly/blob/main/TH
 @Composable
 fun SettingsScreen(
     issues: List<ReliabilityIssue>, version: String?, onFix: (ReliabilityIssue) -> Unit, onBack: () -> Unit,
-    onAddWidget: (() -> Unit)? = null, onChooseLanguage: (() -> Unit)? = null,
+    onAddWidget: (() -> Unit)? = null, onChooseLanguage: (() -> Unit)? = null, sounds: SoundServices? = null,
 ) {
     LargeTitleScaffold(stringResource(Res.string.settings_title), onBack = onBack) { inner ->
         Column(
@@ -72,6 +84,20 @@ fun SettingsScreen(
                         onClick = if (broken) ({ onFix(issue) }) else null,
                     )
                 }
+            }
+            if (sounds != null) {
+                val sound by sounds.default.collectAsState()
+                var picking by rememberSaveable { mutableStateOf(false) }
+                SectionHeader(stringResource(Res.string.sound_title))
+                Island {
+                    SettingRow(
+                        stringResource(Res.string.sound_settings), icon = Icons.Rounded.MusicNote, value = soundName(sound),
+                        supportingText = stringResource(Res.string.sound_settings_text), onClick = { picking = true },
+                    )
+                }
+                if (picking) SoundSheet(
+                    sound, sounds, forReminder = false, onSelect = { if (it != null) sounds.setDefault(it) }, onDismiss = { picking = false },
+                )
             }
             if (onAddWidget != null) {
                 SectionHeader(stringResource(Res.string.settings_widget))

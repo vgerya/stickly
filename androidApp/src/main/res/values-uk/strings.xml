@@ -43,4 +43,17 @@
     <string name="widget_preview_second_time">Сьогодні, 18:00</string>
     <!-- Язык этих строк: по нему форматируются даты. -->
     <string name="text_language">uk</string>
+    <!-- Каналы со своим звуком в настройках телефона -->
+    <string name="channel_sound">Нагадування: %1$s</string>
+    <string name="sound_bell">Дзвіночок</string>
+    <string name="sound_crystal">Кришталь</string>
+    <string name="sound_marimba">Маримба</string>
+    <string name="sound_harp">Арфа</string>
+    <string name="sound_drop">Краплі</string>
+    <string name="sound_bird">Пташка</string>
+    <string name="sound_knock">Стук у двері</string>
+    <string name="sound_gong">Гонг</string>
+    <string name="sound_signal">Наполегливий сигнал</string>
+    <string name="sound_silent">Без звуку</string>
+    <string name="sound_custom">Своя мелодія</string>
 </resources>

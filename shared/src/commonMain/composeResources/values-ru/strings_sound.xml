@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sound_title">Звук</string>
+    <string name="sound_default">Как в настройках: %1$s</string>
+    <string name="sound_settings">Звук напоминаний</string>
+    <string name="sound_settings_text">У отдельного напоминания можно выбрать свой</string>
+    <string name="sound_phone">Обычный звук уведомлений</string>
+    <string name="sound_silent">Без звука</string>
+    <string name="sound_custom">Своя мелодия</string>
+    <string name="sound_pick_ringtone">Мелодия телефона…</string>
+    <string name="sound_pick_file">Файл с музыкой…</string>
+    <string name="sound_failed">Не удалось взять эту мелодию. Выберите другую или аудиофайл до 10 МБ</string>
+    <string name="sound_muted">Телефон в беззвучном режиме, прослушать не получится</string>
+    <string name="sound_bell">Колокольчик</string>
+    <string name="sound_crystal">Хрусталь</string>
+    <string name="sound_marimba">Маримба</string>
+    <string name="sound_harp">Арфа</string>
+    <string name="sound_drop">Капли</string>
+    <string name="sound_bird">Птица</string>
+    <string name="sound_knock">Стук в дверь</string>
+    <string name="sound_gong">Гонг</string>
+    <string name="sound_signal">Настойчивый сигнал</string>
+</resources>

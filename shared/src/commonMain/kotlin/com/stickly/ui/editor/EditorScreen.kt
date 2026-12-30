@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -73,16 +74,22 @@ import com.stickly.res.editor_title_edit
 import com.stickly.res.editor_title_new
 import com.stickly.res.fmt_months_genitive
 import com.stickly.res.place_no_maps
+import com.stickly.res.sound_title
 import com.stickly.ui.calendar.rememberNow
 import com.stickly.ui.components.AdaptiveButtonRow
 import com.stickly.ui.components.HeaderAction
+import com.stickly.ui.components.Island
 import com.stickly.ui.components.LargeTitleScaffold
+import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.SticklyButton
 import com.stickly.ui.components.SticklyButtonStyle
 import com.stickly.ui.components.SticklyChip
 import com.stickly.ui.format.timeText
 import com.stickly.ui.place.PlacePicker
 import com.stickly.ui.place.PlaceServices
+import com.stickly.ui.sound.SoundServices
+import com.stickly.ui.sound.SoundSheet
+import com.stickly.ui.sound.soundName
 import com.stickly.ui.theme.SticklySpacing
 import com.stickly.ui.theme.SticklyTheme
 import kotlinx.datetime.LocalDate
@@ -118,6 +125,8 @@ fun EditorScreen(
     onDirtyChange: (Boolean) -> Unit = {},
     /** null — карты и поиска нет, место только словами. */
     places: PlaceServices? = null,
+    /** null — платформа звуков не выбирает. */
+    sounds: SoundServices? = null,
 ) {
     val now by rememberNow(service)
     val zone = service.timeZone()
@@ -202,6 +211,7 @@ fun EditorScreen(
         return
     }
 
+    var pickingSound by rememberSaveable(reminderId) { mutableStateOf(false) }
     val pinned = stored != null && ReminderEngine.isPinned(stored, now, zone)
     val noMaps = stringResource(Res.string.place_no_maps)
     screens.SaveableStateProvider("form") { LargeTitleScaffold(
@@ -246,6 +256,15 @@ fun EditorScreen(
                 if (isNew) QuickTimes(form, now.toLocalDateTime(zone)) { update(form.withQuick(it, service.now(), zone)) }
                 WhenIsland(form, baseline ?: form, stored, isNew, now, zone, expanded, toggle, update)
                 RepeatIsland(form, now.toLocalDateTime(zone).date, expanded, toggle, update)
+                if (sounds != null) {
+                    val default by sounds.default.collectAsState()
+                    Island {
+                        SettingRow(
+                            stringResource(Res.string.sound_title), icon = Icons.Rounded.MusicNote, value = soundName(form.sound ?: default),
+                            onClick = { focus.clearFocus(); pickingSound = true },
+                        )
+                    }
+                }
                 PlaceIsland(
                     form.place,
                     onPick = { focus.clearFocus(); pickingPlace = true },
@@ -263,6 +282,9 @@ fun EditorScreen(
         }
     } }
 
+    if (pickingSound && sounds != null) SoundSheet(
+        draft?.sound, sounds, forReminder = true, onSelect = { draft = draft?.copy(sound = it) }, onDismiss = { pickingSound = false },
+    )
     if (leaving) LeaveDialog(
         canSave = draft?.canSave == true,
         onSave = { leaving = false; save() },

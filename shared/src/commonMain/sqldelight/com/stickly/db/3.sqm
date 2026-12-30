@@ -1,0 +1,2 @@
+-- 1.3 → 1.4: звук. NULL — как задано в настройках.
+ALTER TABLE reminder ADD COLUMN sound TEXT DEFAULT NULL;

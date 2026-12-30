@@ -9,6 +9,7 @@ import com.stickly.app.platform.AndroidReminderPlatform
 import com.stickly.app.platform.NotificationActions
 import com.stickly.app.platform.WakeScheduler
 import com.stickly.app.platform.textLocale
+import com.stickly.app.sound.AndroidSoundServices
 import com.stickly.app.widget.HomeWidgets
 import com.stickly.app.widget.UndoOffers
 import com.stickly.app.widget.WidgetRenderer
@@ -44,6 +45,9 @@ open class SticklyApplication : Application() {
 
     /** Ответ на запрос геолокации переживает пересоздание экрана. */
     val locationPermission by lazy { LocationPermission(this) }
+
+    /** Общий звук и выбор мелодии. Смена звука переводит висящее на новый канал, молча. */
+    val sounds by lazy { AndroidSoundServices(this) { resync() } }
 
     private var language: String? = null
 

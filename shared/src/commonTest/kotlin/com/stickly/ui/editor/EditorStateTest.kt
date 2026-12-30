@@ -10,7 +10,9 @@ import com.stickly.core.model.Recurrence.Rule
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
 import com.stickly.core.engine.ReminderEngine
+import com.stickly.core.model.BuiltInSound
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.model.ReminderSound
 import com.stickly.core.model.Season
 import com.stickly.core.recurrence.OccurrenceCalculator
 import kotlin.test.Test
@@ -75,6 +77,14 @@ class EditorStateTest {
         assertEquals(Season(9, 2), on("2026-09-10").seasonMonths)
         assertNull(form.copy(repeat = RepeatKind.YEARLY).rule().season)
         assertNull(form.copy(seasonal = false).rule().season)
+    }
+
+    @Test fun soundSurvivesEditing() {
+        val form = on("2026-10-12").copy(sound = ReminderSound.BuiltIn(BuiltInSound.DROP))
+        assertEquals(form, EditorState.decode(form.encode()))
+        assertEquals(form.sound, EditorState.from(form.toReminder(null, now)).sound)
+        assertTrue(form.differsFrom(form.copy(sound = null)))
+        assertNull(EditorState.decode(form.encode().take(27))?.sound)
     }
 
     @Test fun seasonWithExactDates() {

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sound_title">Sound</string>
+    <string name="sound_default">Same as in settings: %1$s</string>
+    <string name="sound_settings">Reminder sound</string>
+    <string name="sound_settings_text">You can choose a different one for any reminder</string>
+    <string name="sound_phone">Standard notification sound</string>
+    <string name="sound_silent">No sound</string>
+    <string name="sound_custom">Your own sound</string>
+    <string name="sound_pick_ringtone">Phone ringtone…</string>
+    <string name="sound_pick_file">Music file…</string>
+    <string name="sound_failed">Couldn’t use this sound. Choose another one, or an audio file up to 10 MB</string>
+    <string name="sound_muted">Your phone is on silent, so you won’t hear a preview</string>
+    <string name="sound_bell">Bell</string>
+    <string name="sound_crystal">Crystal</string>
+    <string name="sound_marimba">Marimba</string>
+    <string name="sound_harp">Harp</string>
+    <string name="sound_drop">Water drops</string>
+    <string name="sound_bird">Bird</string>
+    <string name="sound_knock">Knock at the door</string>
+    <string name="sound_gong">Gong</string>
+    <string name="sound_signal">Insistent beep</string>
+</resources>

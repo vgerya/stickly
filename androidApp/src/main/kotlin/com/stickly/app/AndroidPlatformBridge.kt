@@ -16,6 +16,7 @@ import com.stickly.app.widget.HomeWidgets
 import com.stickly.ui.PlatformBridge
 import com.stickly.ui.ReliabilityIssue
 import com.stickly.ui.place.PlaceServices
+import com.stickly.ui.sound.SoundServices
 
 /**
  * [requestNotifications] показывает системный запрос разрешения и возвращает true,
@@ -42,6 +43,8 @@ class AndroidPlatformBridge(
     override val places: PlaceServices by lazy {
         AndroidPlaceServices(context, (context.applicationContext as SticklyApplication).locationPermission)
     }
+
+    override val sounds: SoundServices get() = (context.applicationContext as SticklyApplication).sounds
 
     override fun reliabilityIssues(): List<ReliabilityIssue> = buildList {
         if (!notifications.canPost()) add(ReliabilityIssue.NOTIFICATIONS_DISABLED)

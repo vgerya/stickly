@@ -43,4 +43,17 @@
     <string name="widget_preview_second_time">Today, 18:00</string>
     <!-- Язык этих строк: по нему форматируются даты. -->
     <string name="text_language">en</string>
+    <!-- Каналы со своим звуком в настройках телефона -->
+    <string name="channel_sound">Reminders: %1$s</string>
+    <string name="sound_bell">Bell</string>
+    <string name="sound_crystal">Crystal</string>
+    <string name="sound_marimba">Marimba</string>
+    <string name="sound_harp">Harp</string>
+    <string name="sound_drop">Water drops</string>
+    <string name="sound_bird">Bird</string>
+    <string name="sound_knock">Knock at the door</string>
+    <string name="sound_gong">Gong</string>
+    <string name="sound_signal">Insistent beep</string>
+    <string name="sound_silent">No sound</string>
+    <string name="sound_custom">Your own sound</string>
 </resources>

@@ -122,5 +122,12 @@
             <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
             <meta-data android:name="androidx.lifecycle.ProcessLifecycleInitializer" tools:node="remove" />
         </provider>
+        <!-- Мелодии, выбранные пользователем: системе нужен доступ к файлу, чтобы их сыграть, в том числе до разблокировки. -->
+        <provider
+            android:name=".platform.SoundProvider"
+            android:authorities="${applicationId}.sounds"
+            android:directBootAware="true"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

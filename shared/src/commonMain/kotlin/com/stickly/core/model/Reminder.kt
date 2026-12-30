@@ -40,6 +40,8 @@ data class Reminder(
     val folderId: Long? = null,
     /** Где; на расписание и шторку не влияет. */
     val place: Place? = null,
+    /** Чем звенеть; null — как в настройках. */
+    val sound: ReminderSound? = null,
 )
 
 /**

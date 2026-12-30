@@ -11,6 +11,7 @@ import com.stickly.core.model.GeoPoint
 import com.stickly.core.model.Place
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.model.ReminderSound
 import com.stickly.db.SticklyDb
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
@@ -196,7 +197,7 @@ internal class SqlReminderRepository(
             r.allDay.toLong(), r.leadMinutes.toLong(), r.recurrence?.let(RecurrenceCodec::encode),
             r.next?.toLocalSeconds(), r.snoozedUntil?.toEpochMilliseconds(), r.heldThrough?.toLocalSeconds(),
             r.createdAt.toEpochMilliseconds(), r.livingFolder(),
-            r.place?.name, r.place?.address, r.place?.point?.lat, r.place?.point?.lon,
+            r.place?.name, r.place?.address, r.place?.point?.lat, r.place?.point?.lon, r.sound?.encode(),
         )
     }
 
@@ -209,7 +210,7 @@ internal class SqlReminderRepository(
             held_through = r.heldThrough?.toLocalSeconds(), created_at = r.createdAt.toEpochMilliseconds(),
             folder_id = r.livingFolder(),
             place_name = r.place?.name, place_address = r.place?.address,
-            place_lat = r.place?.point?.lat, place_lon = r.place?.point?.lon, id = r.id,
+            place_lat = r.place?.point?.lat, place_lon = r.place?.point?.lon, sound = r.sound?.encode(), id = r.id,
         )
     }
 
@@ -242,7 +243,7 @@ private fun toFolder(id: Long, name: String, color: String, position: Long) = Fo
 private fun toReminder(
     id: Long, title: String, notes: String, color: String, startDate: Long, timeOfDay: Long, allDay: Long,
     leadMinutes: Long, recurrence: String?, nextAt: Long?, snoozedUntil: Long?, heldThrough: Long?, createdAt: Long,
-    folderId: Long?, placeName: String?, placeAddress: String?, placeLat: Double?, placeLon: Double?,
+    folderId: Long?, placeName: String?, placeAddress: String?, placeLat: Double?, placeLon: Double?, sound: String?,
 ) = Reminder(
     id = id,
     title = title,
@@ -261,6 +262,7 @@ private fun toReminder(
     place = placeName?.let { name ->
         Place(name, placeAddress.orEmpty(), if (placeLat != null && placeLon != null) GeoPoint(placeLat, placeLon) else null)
     },
+    sound = ReminderSound.decode(sound),
 )
 
 private fun toCompletion(

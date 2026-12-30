@@ -30,6 +30,8 @@ class MainActivity : ComponentActivity() {
     private val location =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.locationPermission.onAnswer() }
 
+    private val sound = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { app.sounds.onAnswer(it.data) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -42,6 +44,7 @@ class MainActivity : ComponentActivity() {
             else -> Intents.deepLink(intent)
         }
         app.locationPermission.attach(this) { location.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        app.sounds.attach(this) { sound.launch(it) }
         val bridge = AndroidPlatformBridge(this, ::requestNotifications)
         setContent {
             SticklyApp(app.graph.service, bridge, deepLink, onDeepLinkHandled = ::consumeDeepLink)
@@ -61,6 +64,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         app.locationPermission.detach(this, forever = isFinishing)
+        app.sounds.detach(this, forever = isFinishing)
         super.onDestroy()
     }
 

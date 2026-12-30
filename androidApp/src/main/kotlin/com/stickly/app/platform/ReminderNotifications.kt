@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import com.stickly.app.R
@@ -12,6 +14,7 @@ import com.stickly.core.engine.PinnedState
 import com.stickly.core.model.Place
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.model.ReminderSound
 import com.stickly.core.shade.PinnedItem
 import com.stickly.ui.DeepLink
 import java.time.format.DateTimeFormatter
@@ -24,6 +27,7 @@ import kotlinx.datetime.toJavaLocalDateTime
 /** Внешний вид уведомлений и канал. */
 class ReminderNotifications(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
+    private val sounds = SoundStore(context)
 
     /** Можно ли вообще что-то показать (разрешение и канал не выключены). */
     fun canPost(): Boolean {
@@ -47,22 +51,64 @@ class ReminderNotifications(private val context: Context) {
         )
     }
 
+    /** Android привязывает звук к каналу навсегда, поэтому у каждого звука свой канал; обычный звук — у основного. */
+    private fun channelId(sound: ReminderSound): String = when (sound) {
+        ReminderSound.Phone -> CHANNEL
+        ReminderSound.Silent -> "$CHANNEL.silent"
+        is ReminderSound.BuiltIn -> "$CHANNEL.${sound.sound.name.lowercase()}"
+        is ReminderSound.Custom -> "$CHANNEL.file.${sound.file}"
+    }
+
+    private fun soundOf(reminder: Reminder): ReminderSound = reminder.sound ?: sounds.default
+
+    /** Канал со звуком напоминания. Мелодия пропала или канал выключили в настройках телефона — основной: висеть важнее. */
+    private fun ensureChannel(sound: ReminderSound): String {
+        if (sound == ReminderSound.Phone) return CHANNEL
+        val uri = sounds.uri(sound)
+        if (uri == null && sound != ReminderSound.Silent) return CHANNEL
+        val id = channelId(sound)
+        val name = when (sound) {
+            is ReminderSound.BuiltIn -> context.getString(SoundStore.title(sound.sound))
+            is ReminderSound.Custom -> sound.title.ifBlank { context.getString(R.string.sound_custom) }
+            else -> context.getString(R.string.sound_silent)
+        }
+        val main = manager.getNotificationChannel(CHANNEL)
+        manager.createNotificationChannel(
+            NotificationChannel(id, context.getString(R.string.channel_sound, name), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.channel_reminders_description)
+                enableVibration(main?.shouldVibrate() ?: true)
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                setSound(
+                    uri,
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+                )
+            },
+        )
+        if (sound is ReminderSound.Custom) runCatching {
+            context.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return if (manager.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) CHANNEL else id
+    }
+
     /** Меняется, только когда меняется видимое содержимое или то, на что действуют кнопки. */
     fun contentKey(item: PinnedItem): String = with(item.reminder) {
         "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}|$folderId" +
-            (place?.let { "|${it.name}" } ?: "") + languageKey()
+            (place?.let { "|${it.name}" } ?: "") + languageKey() + soundOf(this).let { if (it == ReminderSound.Phone) "" else "|${channelId(it)}" }
     }
 
-    /** Сменили язык — перерисовываем. Без места и по-русски ключ прежний: после обновления висящее не перевыпускается зря. */
+    /** Сменили язык — перерисовываем. Без места, по-русски и с обычным звуком ключ прежний: после обновления висящее не перевыпускается зря. */
     private fun languageKey(): String = context.textLocale.language.let { if (it == "ru") "" else "|$it" }
 
-    fun build(item: PinnedItem, alert: Boolean): Notification {
+    /** [plain] — основной канал, что бы ни было выбрано. */
+    fun build(item: PinnedItem, alert: Boolean, plain: Boolean = false): Notification {
         val reminder = item.reminder
         val title = reminder.title.ifBlank { context.getString(R.string.notification_fallback_title) }
         val line = subtitle(item) + (reminder.place?.let { " · ${it.name}" } ?: "")
         val notes = reminder.notes.trim()
         val content = pack(item)
-        return base(alert)
+        return base(alert, if (plain) CHANNEL else ensureChannel(soundOf(reminder)))
             .setContentTitle(title)
             .setContentText(if (notes.isEmpty()) line else "$line · ${notes.replace('\n', ' ')}")
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (notes.isEmpty()) line else "$line\n$notes"))
@@ -88,6 +134,8 @@ class ReminderNotifications(private val context: Context) {
             .build()
     }
 
+    fun overflowKey(count: Int): String = count.toString() + languageKey()
+
     fun buildOverflow(count: Int): Notification = base(alert = false)
         .setContentTitle(context.resources.getQuantityString(R.plurals.notification_overflow_title, count, count))
         .setContentText(context.getString(R.string.notification_overflow_text))
@@ -95,10 +143,10 @@ class ReminderNotifications(private val context: Context) {
         .setGroup("stickly.overflow")
         .setContentIntent(Intents.activity(context, null))
         .setDeleteIntent(Intents.summaryDismissed(context))
-        .addExtras(key(count.toString() + languageKey()))
+        .addExtras(key(overflowKey(count)))
         .build()
 
-    private fun base(alert: Boolean) = NotificationCompat.Builder(context, CHANNEL)
+    private fun base(alert: Boolean, channel: String = CHANNEL) = NotificationCompat.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_notification)
         .setOngoing(true)
         .setAutoCancel(false)
@@ -108,7 +156,7 @@ class ReminderNotifications(private val context: Context) {
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(
-            NotificationCompat.Builder(context, CHANNEL)
+            NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(R.string.notification_fallback_title))
                 .setContentText(context.getString(R.string.notification_hidden_text))
@@ -149,6 +197,7 @@ class ReminderNotifications(private val context: Context) {
         r.folderId?.let { putLong("folderId", it) }
         // Только название, оно и так на виду: адрес и координаты из уведомления прочли бы часы и другие слушатели.
         r.place?.let { putString("placeName", it.name) }
+        r.sound?.let { putString("sound", it.encode()) }
         putString("occurrence", item.state.occurrence.toString())
         putInt("missed", item.state.missed)
         putString("eventAt", item.state.eventAt.toString())
@@ -177,6 +226,7 @@ class ReminderNotifications(private val context: Context) {
                 createdAt = Instant.fromEpochMilliseconds(content.getLong("createdAt")),
                 folderId = if (content.containsKey("folderId")) content.getLong("folderId") else null,
                 place = content.getString("placeName")?.let { Place(it) },
+                sound = ReminderSound.decode(content.getString("sound")),
             ),
             PinnedState(occurrence, content.getInt("missed"), Instant.parse(text("eventAt")), Instant.parse(text("pinnedAt"))),
         )

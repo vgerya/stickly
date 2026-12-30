@@ -30,7 +30,8 @@ class MergedManifestTest {
     @Test fun providersAndServices() {
         // Выполняются до любого приёмника и задержали бы возврат уведомления.
         assertEquals(
-            listOf("androidx.startup.InitializationProvider", "org.jetbrains.compose.resources.AndroidContextProvider"),
+            // SoundProvider при старте ничего не делает: только отдаёт файл по запросу системы.
+            listOf("androidx.startup.InitializationProvider", "com.stickly.app.platform.SoundProvider", "org.jetbrains.compose.resources.AndroidContextProvider"),
             info(PackageManager.GET_PROVIDERS).providers!!.map { it.name }.sorted(),
         )
         assertEquals(

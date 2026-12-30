@@ -10,6 +10,7 @@ import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.model.ReminderSound
 import com.stickly.core.model.Season
 import com.stickly.core.recurrence.OccurrenceCalculator
 import kotlin.time.Duration.Companion.hours
@@ -84,6 +85,8 @@ data class EditorState(
     val seasonal: Boolean = false,
     /** null — ещё не выбирали, действует [seasonMonths] по умолчанию. */
     val season: Season? = null,
+    /** null — как в настройках. */
+    val sound: ReminderSound? = null,
 ) {
     val canSave: Boolean get() = title.isNotBlank() && !seasonEmpty
 
@@ -225,6 +228,7 @@ data class EditorState(
             createdAt = original?.createdAt ?: now,
             folderId = folderId,
             place = place,
+            sound = sound,
         )
     }
 
@@ -244,6 +248,7 @@ data class EditorState(
         place?.name.orEmpty(), place?.address.orEmpty(), place?.point?.lat?.toString().orEmpty(), place?.point?.lon?.toString().orEmpty(),
         seasonal.toString(), season?.from?.toString().orEmpty(), season?.to?.toString().orEmpty(),
         season?.fromDay?.toString().orEmpty(), season?.toDay?.toString().orEmpty(),
+        sound?.encode().orEmpty(),
     )
 
     companion object {
@@ -275,7 +280,7 @@ data class EditorState(
             val base = EditorState(
                 title = reminder.title, notes = reminder.notes, color = reminder.color,
                 date = start, time = reminder.time, allDay = reminder.allDay, leadMinutes = reminder.leadMinutes,
-                folderId = reminder.folderId, colorChosen = true, place = reminder.place,
+                folderId = reminder.folderId, colorChosen = true, place = reminder.place, sound = reminder.sound,
             )
             return when (val r = reminder.recurrence) {
                 null -> base
@@ -330,6 +335,7 @@ data class EditorState(
                         Season(from, to, parts.getOrNull(25)?.toIntOrNull() ?: 1, parts.getOrNull(26)?.toIntOrNull() ?: Season.daysIn(to))
                     }
                 },
+                sound = ReminderSound.decode(parts.getOrNull(27)),
             )
         } catch (_: IllegalArgumentException) { null } catch (_: IndexOutOfBoundsException) { null }
     }

@@ -91,6 +91,7 @@ import com.stickly.ui.list.ListScreen
 import com.stickly.ui.list.ReminderItem
 import com.stickly.ui.list.ReminderListState
 import com.stickly.ui.place.PlaceServices
+import com.stickly.ui.sound.SoundServices
 import com.stickly.ui.settings.OnboardingScreen
 import com.stickly.ui.settings.SettingsScreen
 import com.stickly.ui.snooze.SnoozeSheet
@@ -118,6 +119,9 @@ interface PlatformBridge {
 
     /** Карта и поиск мест; null — место можно вписать только словами. */
     val places: PlaceServices? get() = null
+
+    /** Выбор звука; null — звенит как решит система. */
+    val sounds: SoundServices? get() = null
 }
 enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BATTERY_RESTRICTED }
 
@@ -225,7 +229,7 @@ private fun Screens(
                 when (top) {
                     is Overlay.Settings -> SettingsScreen(
                         issues, bridge.appVersion, bridge::fix, { close(top.key) }, onAddWidget = if (bridge.canAddWidget) ({ bridge.addWidget() }) else null,
-                        onChooseLanguage = if (bridge.canChooseLanguage) bridge::chooseLanguage else null,
+                        onChooseLanguage = if (bridge.canChooseLanguage) bridge::chooseLanguage else null, sounds = bridge.sounds,
                     )
                     is Overlay.Group -> GroupScreen(
                         list, top.folderId, listActions(vm, nav, bridge, top.folderId),
@@ -245,7 +249,7 @@ private fun Screens(
                         onCreateFolder = vm::saveFolder,
                         initialFolderId = top.folderId,
                         onDirtyChange = { nav.reportDirty(top.key, it) },
-                        places = bridge.places,
+                        places = bridge.places, sounds = bridge.sounds,
                     )
                 }
             }

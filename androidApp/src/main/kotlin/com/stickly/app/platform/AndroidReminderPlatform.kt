@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.stickly.core.engine.ReminderPlatform
 import com.stickly.core.model.Reminder
+import com.stickly.core.shade.PinnedItem
 import com.stickly.core.shade.ShadePlanner
 import com.stickly.core.shade.ShadeSnapshot
 import java.util.concurrent.ConcurrentHashMap
@@ -121,7 +122,7 @@ class AndroidReminderPlatform(
             if (!alert && !dismissed && active[tag] == notifications.contentKey(item)) continue
             throttle(tag)
             try {
-                manager.notify(tag, NOTIFICATION_ID, notifications.build(item, alert))
+                manager.show(notifications, item, alert)
             } catch (e: RuntimeException) {
                 failed += item.reminder.id
                 Log.e(TAG, "Не удалось показать напоминание ${item.reminder.id}", e)
@@ -130,7 +131,7 @@ class AndroidReminderPlatform(
         // Сразу: сбой сводки ниже не должен заставить всё звенеть заново. Непоказанные ещё не звенели.
         rings.save(oldRings, plan.rings.filterKeys { it !in failed } + oldRings.filterKeys { it in failed })
         val overflowDismissed = repost.remove(OVERFLOW_TAG)
-        if (plan.overflow > 0 && (overflowDismissed || active[OVERFLOW_TAG] != plan.overflow.toString())) {
+        if (plan.overflow > 0 && (overflowDismissed || active[OVERFLOW_TAG] != notifications.overflowKey(plan.overflow))) {
             throttle(OVERFLOW_TAG)
             manager.notify(OVERFLOW_TAG, NOTIFICATION_ID, notifications.buildOverflow(plan.overflow))
         }
@@ -145,8 +146,18 @@ class AndroidReminderPlatform(
             val notifications = ReminderNotifications(context)
             val item = notifications.unpack(Intents.content(intent)) ?: return
             if (!notifications.canPost()) return
-            context.getSystemService(NotificationManager::class.java)
-                .notify(tagOf(item.reminder.id), NOTIFICATION_ID, notifications.build(item, alert = false))
+            context.getSystemService(NotificationManager::class.java).show(notifications, item, alert = false)
+        }
+
+        /** Со своим звуком не вышло (система не пустила к мелодии) — с обычным: висеть важнее, чем звенеть. */
+        private fun NotificationManager.show(notifications: ReminderNotifications, item: PinnedItem, alert: Boolean) {
+            val tag = tagOf(item.reminder.id)
+            try {
+                notify(tag, NOTIFICATION_ID, notifications.build(item, alert))
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Напоминание ${item.reminder.id} показано с обычным звуком", e)
+                notify(tag, NOTIFICATION_ID, notifications.build(item, alert, plain = true))
+            }
         }
 
         private const val TAG = "Stickly"
