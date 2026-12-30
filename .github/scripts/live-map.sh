@@ -18,18 +18,16 @@ go(){
   adb shell wm dismiss-keyguard; sleep 6; adb shell cmd statusbar expand-notifications; sleep 6
   adb exec-out screencap -p > maps-out/shade_$1.png; adb shell cmd statusbar collapse
 }
-go en en-GB "x|y|z|w"; go en en-GB "Take_vitamins|Pick_up_the_order_at_the_pharmacy|Until_21:00,_code_4417|Water_the_plants"
-go uk uk-UA "Випити_вітаміни|Забрати_замовлення_з_аптеки|До_21:00,_код_4417|Полити_квіти"
-go ru ru-RU "Выпить_витамины|Забрать_заказ_из_аптеки|До_21:00,_код_4417|Полить_цветы"
-adb logcat -d | grep -aE "FATAL|E Stickly" > maps-out/errors.txt
 set +x
-python3 -c "import PIL" 2>/dev/null || pip install -q pillow --break-system-packages
-python3 - <<'Q'
-import base64,io
-from PIL import Image
-for n in ['shade_en','shade_uk','shade_ru']:
-    b=io.BytesIO(); Image.open(f'maps-out/{n}.png').convert('RGB').save(b,'JPEG',quality=93,subsampling=0); t=base64.b64encode(b.getvalue()).decode()
-    for i in range(0,len(t),900): print('IMG',n,t[i:i+900])
-Q
-adb logcat -d -b crash | grep -a -A9 "FATAL EXCEPTION" | sed "s/^/CRASH /" | head -60
+n(){ adb shell dumpsys notification --noredact | grep -c "NotificationRecord.*pkg=com.stickly.app"; }
+crashes(){ adb logcat -d -b crash | grep -c "Process: com.stickly.app"; }
+go en en-GB "Take_vitamins|Order|note|Plants" >/dev/null 2>&1
+adb logcat -b all -c
+for t in "20:25:00" "20:30:00" "20:35:00"; do adb shell am kill com.stickly.app; sleep 2; echo "COLD before pid=[$(adb shell pidof com.stickly.app)]"; at "2026-12-26 $t"; sleep 8; echo "COLD time $t pid=[$(adb shell pidof com.stickly.app)] pinned=$(n) crashes=$(crashes)"; done
+for l in uk ru en; do adb shell am kill com.stickly.app; sleep 2; adb shell cmd locale set-app-locales com.stickly.app --user 0 --locales $l; sleep 5; echo "COLD locale $l pinned=$(n) crashes=$(crashes)"; done
+adb shell am kill com.stickly.app; sleep 2
+adb install -r -g androidApp/build/outputs/apk/debug/androidApp-debug.apk; sleep 10; echo "COLD update pinned=$(n) crashes=$(crashes)"
+adb uninstall com.stickly.app.test; adb shell am kill com.stickly.app; sleep 1
+adb install -r androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk; at "2026-12-26 20:40:00"; sleep 8; echo "COLD time right after installing test apk pinned=$(n) crashes=$(crashes)"
+adb logcat -d -b crash | grep -a -B2 -A3 "Process: com.stickly" | sed "s/^/CRASH /" | head -30
 exit 0
