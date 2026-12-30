@@ -2,11 +2,13 @@ package com.stickly.app
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.util.Log
 import com.stickly.app.place.LocationPermission
 import com.stickly.app.platform.AndroidReminderPlatform
 import com.stickly.app.platform.NotificationActions
 import com.stickly.app.platform.WakeScheduler
+import com.stickly.app.platform.textLocale
 import com.stickly.app.widget.HomeWidgets
 import com.stickly.app.widget.UndoOffers
 import com.stickly.app.widget.WidgetRenderer
@@ -42,6 +44,22 @@ open class SticklyApplication : Application() {
 
     /** Ответ на запрос геолокации переживает пересоздание экрана. */
     val locationPermission by lazy { LocationPermission(this) }
+
+    private var language: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        language = textLocale.language
+    }
+
+    /** Язык сменили у телефона или только у Stickly: висящее и виджеты должны заговорить на новом. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val now = textLocale.language
+        if (now == language) return
+        language = now
+        resync()
+    }
 
     protected open fun createGraph(): AppGraph {
         val repository = createRepository(this)

@@ -34,6 +34,11 @@ class AndroidPlatformBridge(
     override val canAddWidget: Boolean get() = HomeWidgets.canPin(context)
     override fun addWidget(folderId: Long?) = (context.applicationContext as SticklyApplication).addWidget(folderId)
 
+    override val canChooseLanguage: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    override fun chooseLanguage() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) open(listOf(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, packageUri)))
+    }
+
     override val places: PlaceServices by lazy {
         AndroidPlaceServices(context, (context.applicationContext as SticklyApplication).locationPermission)
     }

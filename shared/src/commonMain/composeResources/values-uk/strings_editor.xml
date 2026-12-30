@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_title_new">Нове нагадування</string>
+    <string name="editor_title_edit">Нагадування</string>
+    <string name="editor_delete">Видалити</string>
+    <string name="editor_cancel">Скасувати</string>
+    <string name="editor_save">Зберегти</string>
+    <string name="editor_name_hint">Що не забути?</string>
+    <string name="editor_notes_hint">Нотатка</string>
+
+    <string name="editor_quick_now">Зараз</string>
+    <string name="editor_quick_hour">За годину</string>
+    <string name="editor_quick_evening">Увечері</string>
+    <string name="editor_quick_tomorrow">Завтра вранці</string>
+
+    <string name="editor_all_day">Увесь день</string>
+    <string name="editor_date">Дата</string>
+    <string name="editor_date_in_repeat">Задається в повторі</string>
+    <string name="editor_next">Найближче: %1$s</string>
+    <string name="editor_current">Поточне: %1$s</string>
+    <string name="editor_time">Час</string>
+    <string name="editor_time_all_day">О котрій закріпити</string>
+    <string name="editor_time_passed">Цей час уже минув — нагадування з’явиться одразу</string>
+    <string name="editor_time_now">З’явиться одразу після збереження</string>
+    <string name="editor_lead">Закріпити заздалегідь</string>
+    <string name="editor_lead_none">У момент події</string>
+    <string name="editor_lead_custom">Інше</string>
+    <string name="editor_lead_amount">За скільки</string>
+    <string name="editor_unit_minutes">Хвилини</string>
+    <string name="editor_unit_hours">Години</string>
+    <string name="editor_unit_days">Дні</string>
+    <plurals name="editor_minutes">
+        <item quantity="one">%1$d хвилина</item>
+        <item quantity="few">%1$d хвилини</item>
+        <item quantity="many">%1$d хвилин</item>
+        <item quantity="other">%1$d хвилини</item>
+    </plurals>
+    <plurals name="editor_hours">
+        <item quantity="one">%1$d година</item>
+        <item quantity="few">%1$d години</item>
+        <item quantity="many">%1$d годин</item>
+        <item quantity="other">%1$d години</item>
+    </plurals>
+    <plurals name="editor_days">
+        <item quantity="one">%1$d день</item>
+        <item quantity="few">%1$d дні</item>
+        <item quantity="many">%1$d днів</item>
+        <item quantity="other">%1$d дня</item>
+    </plurals>
+
+    <string name="editor_repeat">Повтор</string>
+    <string name="editor_repeat_none">Не повторювати</string>
+    <string name="editor_repeat_day">День</string>
+    <string name="editor_repeat_week">Тиждень</string>
+    <string name="editor_repeat_month">Місяць</string>
+    <string name="editor_repeat_year">Рік</string>
+    <string name="editor_repeat_dates">Вибрані дати</string>
+    <string name="editor_month_day">%1$d-го числа</string>
+    <string name="editor_short_months">У коротких місяцях — в останній день</string>
+    <string name="editor_leap_day">У звичайні роки — 28 лютого</string>
+    <string name="editor_dates_chosen">Вибрано: %1$d</string>
+    <string name="editor_end">Завершити</string>
+    <string name="editor_end_never">Ніколи</string>
+    <string name="editor_end_until">До дати</string>
+    <string name="editor_end_count">N разів</string>
+    <plurals name="editor_times">
+        <item quantity="one">%1$d раз</item>
+        <item quantity="few">%1$d рази</item>
+        <item quantity="many">%1$d разів</item>
+        <item quantity="other">%1$d раза</item>
+    </plurals>
+
+    <string name="editor_history">Історія</string>
+    <string name="editor_history_done">Виконано</string>
+    <string name="editor_history_skipped">Пропущено</string>
+
+    <string name="editor_leave_title">Зберегти зміни?</string>
+    <string name="editor_leave_title_unnamed">Вийти без збереження?</string>
+    <string name="editor_leave_unnamed">Нагадування не має назви, тому зберегти його не можна.</string>
+    <string name="editor_leave_discard">Не зберігати</string>
+    <string name="editor_leave_stay">Залишитися</string>
+
+    <string name="editor_saved_pinned">Уже висить</string>
+    <string name="editor_saved_finished">Збережено. Повторів більше не буде</string>
+    <string name="editor_saved_today">З’явиться сьогодні, %1$s</string>
+    <string name="editor_saved_tomorrow">З’явиться завтра, %1$s</string>
+    <!-- «Повиснет 29 декабря в 09:00» -->
+    <string name="editor_saved_date">З’явиться %1$d %2$s, %3$s</string>
+    <string name="editor_saved_date_year">З’явиться %1$d %2$s %3$d, %4$s</string>
+    <string name="editor_failed">Не вдалося. Спробуйте ще раз</string>
+
+    <!-- «Период года»: с какого месяца по какой повторять -->
+    <string name="editor_season">У які місяці</string>
+    <string name="editor_season_all">Увесь рік</string>
+    <string name="editor_season_part">Вибрати місяці</string>
+    <string name="editor_season_empty">У ці місяці повторів не буде. Змініть місяці або інтервал</string>
+    <string name="season_from">З місяця</string>
+    <string name="season_to">По місяць</string>
+</resources>

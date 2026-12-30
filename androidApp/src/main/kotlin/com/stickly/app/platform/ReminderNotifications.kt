@@ -15,7 +15,6 @@ import com.stickly.core.model.ReminderColor
 import com.stickly.core.shade.PinnedItem
 import com.stickly.ui.DeepLink
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -51,8 +50,11 @@ class ReminderNotifications(private val context: Context) {
     /** Меняется, только когда меняется видимое содержимое или то, на что действуют кнопки. */
     fun contentKey(item: PinnedItem): String = with(item.reminder) {
         "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}|$folderId" +
-            (place?.let { "|${it.name}" } ?: "") // без места ключ прежний: после обновления висящее не перевыпускается зря
+            (place?.let { "|${it.name}" } ?: "") + languageKey()
     }
+
+    /** Сменили язык — перерисовываем. Без места и по-русски ключ прежний: после обновления висящее не перевыпускается зря. */
+    private fun languageKey(): String = context.textLocale.language.let { if (it == "ru") "" else "|$it" }
 
     fun build(item: PinnedItem, alert: Boolean): Notification {
         val reminder = item.reminder
@@ -93,7 +95,7 @@ class ReminderNotifications(private val context: Context) {
         .setGroup("stickly.overflow")
         .setContentIntent(Intents.activity(context, null))
         .setDeleteIntent(Intents.summaryDismissed(context))
-        .addExtras(key(count.toString()))
+        .addExtras(key(count.toString() + languageKey()))
         .build()
 
     private fun base(alert: Boolean) = NotificationCompat.Builder(context, CHANNEL)
@@ -117,13 +119,15 @@ class ReminderNotifications(private val context: Context) {
         val at = item.state.occurrence.toJavaLocalDateTime()
         // Дата абсолютная: «сегодня» в висящем уведомлении назавтра стало бы ложью.
         val time = if (item.reminder.allDay) {
-            context.getString(R.string.notification_all_day, DATE.format(at))
+            context.getString(R.string.notification_all_day, date("EEE, d MMM").format(at))
         } else {
-            DATE_TIME.format(at)
+            date("EEE, d MMM, HH:mm").format(at)
         }
         val missed = item.state.missed
         return if (missed > 0) "$time · ${context.getString(R.string.notification_missed, missed)}" else time
     }
+
+    private fun date(pattern: String) = DateTimeFormatter.ofPattern(pattern, context.textLocale)
 
     private fun key(value: String) = Bundle().apply { putString(EXTRA_KEY, value) }
 
@@ -183,9 +187,6 @@ class ReminderNotifications(private val context: Context) {
         private const val MAX_NOTES = 10_000
         const val CHANNEL = "reminders"
         const val EXTRA_KEY = "com.stickly.app.content"
-        private val RU: Locale = Locale.forLanguageTag("ru")
-        private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", RU)
-        private val DATE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM, HH:mm", RU)
 
         fun ReminderColor.argb(): Int = when (this) {
             ReminderColor.CORAL -> 0xFFE4573D

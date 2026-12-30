@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Widgets
@@ -18,9 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import com.stickly.res.Res
 import com.stickly.res.app_name
+import com.stickly.res.language_name
+import com.stickly.res.privacy_anchor
 import com.stickly.res.settings_about
 import com.stickly.res.settings_fix
 import com.stickly.res.settings_how
+import com.stickly.res.settings_language
 import com.stickly.res.settings_licenses
 import com.stickly.res.settings_privacy
 import com.stickly.res.settings_how_limits
@@ -46,7 +50,10 @@ private const val PRIVACY_URL = "https://github.com/vgerya/stickly/blob/main/PRI
 private const val LICENSES_URL = "https://github.com/vgerya/stickly/blob/main/THIRD_PARTY.md"
 
 @Composable
-fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (ReliabilityIssue) -> Unit, onBack: () -> Unit, onAddWidget: (() -> Unit)? = null) {
+fun SettingsScreen(
+    issues: List<ReliabilityIssue>, version: String?, onFix: (ReliabilityIssue) -> Unit, onBack: () -> Unit,
+    onAddWidget: (() -> Unit)? = null, onChooseLanguage: (() -> Unit)? = null,
+) {
     LargeTitleScaffold(stringResource(Res.string.settings_title), onBack = onBack) { inner ->
         Column(
             Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())
@@ -75,6 +82,10 @@ fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (Rel
                     )
                 }
             }
+            if (onChooseLanguage != null) {
+                SectionHeader(stringResource(Res.string.settings_language))
+                Island { SettingRow(stringResource(Res.string.language_name), icon = Icons.Rounded.Language, onClick = onChooseLanguage) }
+            }
             SectionHeader(stringResource(Res.string.settings_how))
             Island {
                 Column(Modifier.padding(SticklySpacing.island), verticalArrangement = Arrangement.spacedBy(SticklySpacing.m)) {
@@ -91,7 +102,7 @@ fun SettingsScreen(issues: List<ReliabilityIssue>, version: String?, onFix: (Rel
                 )
                 val links = LocalUriHandler.current
                 listOf(
-                    Triple(Res.string.settings_privacy, Icons.Rounded.PrivacyTip, PRIVACY_URL),
+                    Triple(Res.string.settings_privacy, Icons.Rounded.PrivacyTip, PRIVACY_URL + "#" + stringResource(Res.string.privacy_anchor)),
                     Triple(Res.string.settings_licenses, Icons.AutoMirrored.Rounded.Article, LICENSES_URL),
                 ).forEach { (title, icon, url) ->
                     IslandDivider()

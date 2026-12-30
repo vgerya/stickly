@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Оболочка (вкладки, снекбары) и экран «Список» -->
+<resources>
+    <string name="tab_list">Список</string>
+    <string name="tab_calendar">Календар</string>
+    <string name="tab_groups">Групи</string>
+    <string name="tab_list_badge">Висить: %1$d</string>
+
+    <string name="list_title">Нагадування</string>
+    <plurals name="list_pinned_count">
+        <item quantity="one">%1$d висить</item>
+        <item quantity="few">%1$d висять</item>
+        <item quantity="many">%1$d висять</item>
+        <item quantity="other">%1$d висять</item>
+    </plurals>
+    <string name="list_nothing_pinned">Нічого не висить</string>
+    <string name="list_search">Пошук</string>
+    <string name="list_settings">Налаштування</string>
+    <string name="list_new">Нове нагадування</string>
+    <string name="list_missed">Пропущено: %1$d</string>
+    <string name="list_section_today">Сьогодні</string>
+    <string name="list_section_tomorrow">Завтра</string>
+    <string name="list_section_week">Цього тижня</string>
+    <string name="list_section_later">Пізніше</string>
+    <string name="list_done">Виконані</string>
+    <string name="list_empty_title">Поки нічого не висить</string>
+    <string name="list_empty_text">Створіть нагадування — воно залишиться в шторці, доки ви його не виконаєте.</string>
+    <string name="list_clear_title">Усе зроблено</string>
+    <string name="list_clear_text">Нових нагадувань немає.</string>
+    <string name="list_create">Створити нагадування</string>
+
+    <string name="recovery_title">Дані було пошкоджено</string>
+    <string name="recovery_restored">Нагадування відновлено з копії. Останні зміни могли зникнути — перевірте список.</string>
+    <string name="recovery_lost">Копії не знайшлося: залишилися тільки нагадування, що висіли в шторці. Решту доведеться створити знову.</string>
+    <string name="recovery_ok">Зрозуміло</string>
+
+    <string name="search_hint">Назва, нотатка, група, місце</string>
+    <string name="search_clear">Очистити</string>
+    <string name="search_empty_title">Нічого не знайдено</string>
+    <string name="search_empty_text">Спробуйте інше слово.</string>
+
+    <string name="actions_skip">Пропустити це повторення</string>
+    <string name="actions_move">До групи…</string>
+    <string name="actions_edit">Змінити</string>
+    <string name="actions_delete">Видалити</string>
+
+    <string name="message_undo">Скасувати</string>
+    <string name="message_undo_many">Скасувати (%1$d)</string>
+    <string name="message_failed">Не вдалося. Спробуйте ще раз</string>
+    <string name="message_skipped_short">Пропущено: %1$d</string>
+    <string name="message_done">Виконано</string>
+    <string name="message_done_many">Виконано: %1$d</string>
+    <string name="message_skipped">Повторення пропущено</string>
+    <string name="message_skipped_many">Пропущено повторень: %1$d</string>
+    <string name="message_deleted">Нагадування видалено</string>
+    <string name="message_deleted_many">Видалено: %1$d</string>
+    <string name="message_folder_deleted">Групу видалено, нагадування залишилися</string>
+    <string name="message_folder_deleted_many">Видалено груп: %1$d</string>
+    <string name="message_moved">Тепер у групі «%1$s»</string>
+    <string name="message_moved_many">Перенесено: %1$d</string>
+    <string name="message_moved_out">Тепер без групи</string>
+    <string name="message_gone">Нагадування вже видалено</string>
+    <string name="message_already_done">Нагадування вже виконано</string>
+</resources>

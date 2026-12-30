@@ -9,7 +9,10 @@ import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Recurrence.Rule
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
+import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.model.Season
+import com.stickly.core.recurrence.OccurrenceCalculator
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -45,6 +48,43 @@ class EditorStateTest {
         assertStart("2026-12-26T23:00", new("2026-12-26T22:45"))
         assertStart("2026-12-27T09:00", new("2026-12-26T22:46"))
         assertStart("2026-12-27T09:00", new("2026-12-26T23:50"))
+    }
+
+    /** Показания тепла: каждый месяц 25-го с сентября по апрель, год за годом. */
+    @Test fun heatingSeason() {
+        val form = on("2026-12-25").copy(repeat = RepeatKind.MONTHLY, seasonal = true, season = Season(9, 4))
+        assertEquals(Rule(Frequency.MONTHLY, season = Season(9, 4)), form.rule())
+        assertTrue(form.canSave)
+        val dates = OccurrenceCalculator.occurrences(form.date, form.recurrence).take(9).map { it.toString() }.toList()
+        assertEquals(
+            listOf("2026-12-25", "2027-01-25", "2027-02-25", "2027-03-25", "2027-04-25", "2027-09-25", "2027-10-25", "2027-11-25", "2027-12-25"), dates,
+        )
+        // Выполнили апрельское — следующее в сентябре, летом ничего не висит.
+        val april = form.preview(null, at("2027-04-25T08:00"), zone)
+        val done = ReminderEngine.complete(april, at("2027-04-25T09:05"), zone).reminder
+        assertEquals(LocalDateTime.parse("2027-09-25T09:00"), done.next)
+        assertFalse(ReminderEngine.isPinned(done, at("2027-08-31T12:00"), zone))
+    }
+
+    @Test fun seasonStartingLater() {
+        val form = on("2026-06-10").copy(repeat = RepeatKind.MONTHLY, seasonal = true, season = Season(9, 4))
+        assertEquals(d("2026-09-10"), form.firstOccurrence)
+        assertEquals(form, EditorState.decode(form.encode()))
+        assertEquals(form.recurrence, EditorState.from(form.toReminder(null, now)).recurrence)
+        assertEquals(Season(6, 11), on("2026-06-10").seasonMonths)
+        assertEquals(Season(9, 2), on("2026-09-10").seasonMonths)
+        assertNull(form.copy(repeat = RepeatKind.YEARLY).rule().season)
+        assertNull(form.copy(seasonal = false).rule().season)
+    }
+
+    @Test fun seasonThatNeverHappensCannotBeSaved() {
+        val form = on("2026-06-10").copy(repeat = RepeatKind.MONTHLY, interval = 6, seasonal = true, season = Season(1, 4))
+        assertTrue(form.seasonEmpty)
+        assertFalse(form.canSave)
+        assertNull(OccurrenceCalculator.firstOnOrAfter(form.date, form.recurrence, form.date))
+        assertNull(OccurrenceCalculator.lastOnOrBefore(form.date, form.recurrence, d("2030-01-01")))
+        assertTrue(form.copy(season = Season(9, 4)).canSave) // декабрь подходит
+        assertTrue(form.copy(repeat = RepeatKind.DAILY, interval = 99, season = Season(2, 2)).canSave)
     }
 
     @Test fun defaultTimeForDayFromCalendar() {

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Группы: вкладка, экран группы, листы, строка «Группа» в редакторе -->
+<resources>
+    <string name="groups_title">Групи</string>
+    <string name="groups_new">Нова група</string>
+    <string name="groups_none">Без групи</string>
+    <string name="groups_empty_title">Груп поки немає</string>
+    <string name="groups_empty_text">Зберіть нагадування за темами — наприклад «Дім» або «Робота» — і одразу побачите, що найближче в кожній.</string>
+    <string name="groups_create">Створити групу</string>
+    <string name="groups_next_spoken">Найближче: %1$s, %2$s</string>
+    <string name="groups_no_next">Найближчих немає</string>
+    <string name="groups_done">Виконано: %1$d</string>
+    <string name="groups_is_empty">Поки порожньо</string>
+    <string name="groups_hanging">Висить: %1$s</string>
+    <string name="groups_others">Ще: %1$s</string>
+    <plurals name="groups_count">
+        <item quantity="one">%1$d група</item>
+        <item quantity="few">%1$d групи</item>
+        <item quantity="many">%1$d груп</item>
+        <item quantity="other">%1$d групи</item>
+    </plurals>
+    <plurals name="groups_active">
+        <item quantity="one">%1$d нагадування</item>
+        <item quantity="few">%1$d нагадування</item>
+        <item quantity="many">%1$d нагадувань</item>
+        <item quantity="other">%1$d нагадування</item>
+    </plurals>
+
+    <string name="group_edit">Змінити групу</string>
+    <string name="group_delete">Видалити групу</string>
+    <string name="group_add_existing">Додати наявні</string>
+    <string name="group_widget">Віджет цієї групи</string>
+    <string name="group_empty_title">У групі поки порожньо</string>
+    <string name="group_empty_text">Створіть нагадування або перенесіть сюди ті, що вже є.</string>
+    <string name="group_clear_text">Нових нагадувань у групі немає.</string>
+    <string name="group_name_hint">Назва групи</string>
+    <string name="group_name_taken">Група з такою назвою вже є</string>
+    <string name="group_add">Додати</string>
+    <string name="group_add_count">Додати (%1$d)</string>
+    <string name="group_add_nothing">Усі нагадування вже в цій групі.</string>
+    <string name="group_now_in">Зараз у групі «%1$s»</string>
+    <string name="group_move_title">До групи</string>
+    <string name="group_field">Група</string>
+</resources>

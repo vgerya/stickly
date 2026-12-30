@@ -6,6 +6,7 @@ import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Recurrence.Rule
 import com.stickly.core.model.RecurrenceEnd
+import com.stickly.core.model.Season
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +21,7 @@ class RecurrenceCodecTest {
         val days = listOf(emptySet(), setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY), DayOfWeek.entries.toSet())
         for (f in Frequency.entries) for (i in listOf(1, 3)) for (d in days) for (m in modes) for (e in ends) {
             val rule = Rule(f, i, d, m, e)
-            assertEquals(rule, RecurrenceCodec.decode(RecurrenceCodec.encode(rule)))
+            for (s in listOf(null, Season(9, 4), Season(3, 3))) rule.copy(season = s).let { assertEquals(it, RecurrenceCodec.decode(RecurrenceCodec.encode(it))) }
         }
         for (dates in listOf(emptySet(), setOf(LocalDate(2026, 2, 28)), setOf(LocalDate(2027, 1, 1), LocalDate(2026, 5, 9)))) {
             assertEquals(Recurrence.Dates(dates), RecurrenceCodec.decode(RecurrenceCodec.encode(Recurrence.Dates(dates))))
@@ -31,6 +32,12 @@ class RecurrenceCodecTest {
         "rule;f=MONTHLY;i=2;m=2:2;e=until:2026-12-31",
         RecurrenceCodec.encode(Rule(Frequency.MONTHLY, 2, monthlyMode = MonthlyMode.NthWeekday(2, DayOfWeek.TUESDAY), end = RecurrenceEnd.Until(LocalDate(2026, 12, 31)))),
     )
+
+    @Test fun season() {
+        val rule = Rule(Frequency.MONTHLY, season = Season(9, 4))
+        assertEquals("rule;f=MONTHLY;s=9-4", RecurrenceCodec.encode(rule))
+        for (bad in listOf("", "9", "0-4", "9-13", "x-4", "-")) assertEquals(Rule(Frequency.MONTHLY), RecurrenceCodec.decode("rule;f=MONTHLY;s=$bad"), bad)
+    }
 
     @Test fun garbage() {
         listOf(null, "", ";", "rule", "rule;f=HOURLY", "dates;xx,yy", "привет").forEach { assertNull(RecurrenceCodec.decode(it), "$it") }

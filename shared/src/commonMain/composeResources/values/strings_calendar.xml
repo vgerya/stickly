@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calendar_title">Календарь</string>
-    <string name="calendar_show_day">Показать список дня</string>
-    <string name="calendar_show_month">Показать месяц целиком</string>
-    <string name="calendar_new">Новое напоминание</string>
-    <string name="calendar_empty_day">На этот день ничего нет</string>
-    <string name="calendar_go_to_month">Перейти к месяцу</string>
-    <string name="calendar_prev_year">Предыдущий год</string>
-    <string name="calendar_next_year">Следующий год</string>
-    <string name="calendar_all_day">Весь день</string>
-    <string name="calendar_skipped">Пропущено</string>
-    <string name="calendar_missed">Пропущено: %1$d</string>
-    <!-- Части описания дня для TalkBack: «26 декабря, суббота, сегодня, 2 напоминания» -->
-    <string name="calendar_day_today">сегодня</string>
-    <string name="calendar_day_none">нет напоминаний</string>
+    <string name="calendar_title">Calendar</string>
+    <string name="calendar_show_day">Show the day’s list</string>
+    <string name="calendar_show_month">Show the whole month</string>
+    <string name="calendar_new">New reminder</string>
+    <string name="calendar_empty_day">Nothing on this day</string>
+    <string name="calendar_go_to_month">Go to month</string>
+    <string name="calendar_prev_year">Previous year</string>
+    <string name="calendar_next_year">Next year</string>
+    <string name="calendar_all_day">All day</string>
+    <string name="calendar_skipped">Skipped</string>
+    <string name="calendar_missed">Missed: %1$d</string>
+    <string name="calendar_day_today">today</string>
+    <string name="calendar_day_none">no reminders</string>
     <plurals name="calendar_day_count">
-        <item quantity="one">%1$d напоминание</item><item quantity="few">%1$d напоминания</item><item quantity="many">%1$d напоминаний</item><item quantity="other">%1$d напоминания</item>
+        <item quantity="one">%1$d reminder</item>
+        <item quantity="other">%1$d reminders</item>
     </plurals>
 </resources>

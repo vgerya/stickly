@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Настройки, предупреждения о надёжности, онбординг -->
+<resources>
+    <string name="settings_title">Налаштування</string>
+    <string name="settings_reliability">Щоб нагадування не губилися</string>
+    <string name="settings_fix">Виправити</string>
+
+    <string name="issue_notifications">Сповіщення</string>
+    <string name="issue_notifications_ok">Увімкнено</string>
+    <string name="issue_notifications_bad">Вимкнено: нагадування не зможуть висіти в шторці</string>
+    <string name="issue_notifications_fix">Увімкнути</string>
+    <string name="issue_alarms">Точний час</string>
+    <string name="issue_alarms_ok">Дозволено</string>
+    <string name="issue_alarms_bad">Заборонено: нагадування можуть з’являтися із запізненням</string>
+    <string name="issue_alarms_fix">Дозволити</string>
+    <string name="issue_battery">Робота у фоні</string>
+    <string name="issue_battery_ok">Без обмежень</string>
+    <string name="issue_battery_bad">Обмежено: система може затримати нагадування</string>
+    <string name="issue_battery_fix">Зняти обмеження</string>
+
+    <string name="settings_widget">Головний екран</string>
+    <string name="settings_widget_add">Додати віджет</string>
+    <string name="settings_widget_text">Нагадування, що висять, і найближчі — просто на головному екрані</string>
+
+    <string name="settings_how">Як це працює</string>
+    <string name="settings_how_text">Нагадування висить у шторці, доки ви не натиснете «Виконано» або «Відкласти». Якщо змахнути — повернеться. Після перезавантаження телефона — теж.</string>
+    <string name="settings_how_limits">Android прибирає нагадування зі шторки у двох випадках: якщо примусово зупинити Stickly або заборонити йому сповіщення в налаштуваннях телефона. Вони повернуться, коли ви знову відкриєте застосунок, а сповіщення будуть дозволені.</string>
+    <string name="settings_how_samsung">На телефонах Samsung додайте Stickly до списку застосунків, які ніколи не переходять у режим сну, у налаштуваннях батареї.</string>
+    <string name="settings_about">Про застосунок</string>
+    <string name="settings_version">Версія %1$s</string>
+
+    <string name="onboarding_title">Висить, доки не зробите</string>
+    <string name="onboarding_text">Stickly тримає нагадування в шторці. Для цього потрібні сповіщення.</string>
+    <string name="onboarding_enable">Увімкнути сповіщення</string>
+    <string name="onboarding_later">Пізніше</string>
+    <string name="settings_privacy">Політика конфіденційності</string>
+    <string name="settings_licenses">Ліцензії та дані карт</string>
+    <string name="settings_language">Мова</string>
+    <string name="language_name">Українська</string>
+    <!-- Раздел PRIVACY.md на этом языке -->
+    <string name="privacy_anchor">політика-конфіденційності-stickly</string>
+</resources>

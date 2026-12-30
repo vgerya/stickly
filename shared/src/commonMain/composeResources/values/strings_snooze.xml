@@ -1,17 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Лист «Отложить» -->
 <resources>
-    <string name="snooze_title">Отложить</string>
-    <string name="snooze_repeat_note">Следующее повторение повиснет вовремя</string>
-    <string name="snooze_min_10">10 минут</string>
-    <string name="snooze_min_30">30 минут</string>
-    <string name="snooze_hour_1">1 час</string>
-    <string name="snooze_hour_3">3 часа</string>
-    <string name="snooze_evening">Вечером</string>
-    <string name="snooze_tomorrow">Завтра утром</string>
-    <string name="snooze_monday">В понедельник</string>
-    <string name="snooze_custom">Другое время</string>
-    <string name="snooze_date">Дата</string>
-    <string name="snooze_time">Время</string>
-    <string name="snooze_past">Выберите время в будущем</string>
+    <string name="snooze_title">Snooze</string>
+    <string name="snooze_repeat_note">The next repeat will still be on time</string>
+    <string name="snooze_min_10">10 minutes</string>
+    <string name="snooze_min_30">30 minutes</string>
+    <string name="snooze_hour_1">1 hour</string>
+    <string name="snooze_hour_3">3 hours</string>
+    <string name="snooze_evening">This evening</string>
+    <string name="snooze_tomorrow">Tomorrow morning</string>
+    <string name="snooze_monday">On Monday</string>
+    <string name="snooze_custom">Another time</string>
+    <string name="snooze_date">Date</string>
+    <string name="snooze_time">Time</string>
+    <string name="snooze_past">Choose a time in the future</string>
 </resources>

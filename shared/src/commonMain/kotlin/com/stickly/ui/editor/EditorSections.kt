@@ -53,6 +53,7 @@ import com.stickly.core.model.Folder
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Place
 import com.stickly.core.model.Reminder
+import com.stickly.core.model.Season
 import com.stickly.res.Res
 import com.stickly.res.action_restore
 import com.stickly.res.editor_all_day
@@ -90,6 +91,10 @@ import com.stickly.res.editor_repeat_month
 import com.stickly.res.editor_repeat_none
 import com.stickly.res.editor_repeat_week
 import com.stickly.res.editor_repeat_year
+import com.stickly.res.editor_season
+import com.stickly.res.editor_season_all
+import com.stickly.res.editor_season_empty
+import com.stickly.res.editor_season_part
 import com.stickly.res.editor_short_months
 import com.stickly.res.editor_time
 import com.stickly.res.editor_time_all_day
@@ -115,6 +120,7 @@ import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
 import com.stickly.ui.components.LinkChip
 import com.stickly.ui.components.MonthGridStyle
+import com.stickly.ui.components.MonthRangePicker
 import com.stickly.ui.components.NumberStepper
 import com.stickly.ui.components.SegmentedChoice
 import com.stickly.ui.components.SettingRow
@@ -360,6 +366,7 @@ internal fun RepeatIsland(
         SettingRow(
             stringResource(Res.string.editor_repeat), icon = Icons.Rounded.Repeat,
             value = form.recurrence?.let { recurrenceText(it, form.date) } ?: stringResource(Res.string.editor_repeat_none),
+            supportingText = if (form.seasonEmpty) stringResource(Res.string.editor_season_empty) else null,
             onClick = { onToggle(EditorSection.REPEAT) },
             expanded = expanded == EditorSection.REPEAT,
             expandedContent = {
@@ -377,6 +384,7 @@ internal fun RepeatIsland(
                             RepeatKind.YEARLY -> if (form.date.month == Month.FEBRUARY && form.date.day == 29) Hint(stringResource(Res.string.editor_leap_day))
                             else -> Unit
                         }
+                        if (form.repeat != RepeatKind.YEARLY) SeasonOptions(form, onChange)
                         EndOptions(form, today, onChange)
                     }
                 }
@@ -418,6 +426,24 @@ private fun ChosenDates(form: EditorState, today: LocalDate, onChange: (EditorSt
     // Прошедший день не напомнит о себе; уже выбранный убрать можно.
     DatePicker(null, today, form.dates, { onChange(form.toggleDate(it)) }, { it >= today || it in form.dates }, form.date)
     Hint(stringResource(Res.string.editor_dates_chosen, form.dates.size))
+}
+
+/** «С сентября по апрель», каждый год. */
+@Composable
+private fun SeasonOptions(form: EditorState, onChange: (EditorState) -> Unit) {
+    Text(
+        stringResource(Res.string.editor_season), Modifier.padding(top = SticklySpacing.xs).semantics { heading() },
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
+    )
+    SegmentedChoice(
+        listOf(stringResource(Res.string.editor_season_all), stringResource(Res.string.editor_season_part)),
+        if (form.seasonal) 1 else 0, { onChange(form.copy(seasonal = it == 1, season = form.seasonMonths)) },
+    )
+    if (form.seasonal) Reveal {
+        val season = form.seasonMonths
+        MonthRangePicker(season.from, season.to, { from, to -> onChange(form.copy(season = Season(from, to))) })
+        if (form.seasonEmpty) Hint(stringResource(Res.string.editor_season_empty), error = true)
+    }
 }
 
 @Composable
@@ -510,8 +536,9 @@ private fun DatePicker(
 }
 
 @Composable
-private fun Hint(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Hint(text: String, error: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = if (error) scheme.error else scheme.onSurfaceVariant)
 }
 
 /** Содержимое, которое после раскрытия и при смене [key] прокручивается в видимую область. */

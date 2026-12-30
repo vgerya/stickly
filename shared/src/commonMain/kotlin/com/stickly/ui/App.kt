@@ -112,6 +112,10 @@ interface PlatformBridge {
     val canAddWidget: Boolean get() = false
     fun addWidget(folderId: Long? = null) {}
 
+    /** Система умеет задать язык отдельно для приложения. */
+    val canChooseLanguage: Boolean get() = false
+    fun chooseLanguage() {}
+
     /** Карта и поиск мест; null — место можно вписать только словами. */
     val places: PlaceServices? get() = null
 }
@@ -221,6 +225,7 @@ private fun Screens(
                 when (top) {
                     is Overlay.Settings -> SettingsScreen(
                         issues, bridge.appVersion, bridge::fix, { close(top.key) }, onAddWidget = if (bridge.canAddWidget) ({ bridge.addWidget() }) else null,
+                        onChooseLanguage = if (bridge.canChooseLanguage) bridge::chooseLanguage else null,
                     )
                     is Overlay.Group -> GroupScreen(
                         list, top.folderId, listActions(vm, nav, bridge, top.folderId),

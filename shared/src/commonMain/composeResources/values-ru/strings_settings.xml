@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Настройки, предупреждения о надёжности, онбординг -->
+<resources>
+    <string name="settings_title">Настройки</string>
+    <string name="settings_reliability">Чтобы напоминания не терялись</string>
+    <string name="settings_fix">Исправить</string>
+
+    <string name="issue_notifications">Уведомления</string>
+    <string name="issue_notifications_ok">Включены</string>
+    <string name="issue_notifications_bad">Выключены: напоминания не смогут висеть в шторке</string>
+    <string name="issue_notifications_fix">Включить</string>
+    <string name="issue_alarms">Точное время</string>
+    <string name="issue_alarms_ok">Разрешено</string>
+    <string name="issue_alarms_bad">Запрещено: напоминания могут появляться с опозданием</string>
+    <string name="issue_alarms_fix">Разрешить</string>
+    <string name="issue_battery">Работа в фоне</string>
+    <string name="issue_battery_ok">Без ограничений</string>
+    <string name="issue_battery_bad">Ограничена: система может задержать напоминания</string>
+    <string name="issue_battery_fix">Снять ограничение</string>
+
+    <string name="settings_widget">Главный экран</string>
+    <string name="settings_widget_add">Добавить виджет</string>
+    <string name="settings_widget_text">Висящие и ближайшие напоминания прямо на главном экране</string>
+
+    <string name="settings_how">Как это работает</string>
+    <string name="settings_how_text">Напоминание висит в шторке, пока вы не нажмёте «Выполнено» или «Отложить». Если смахнуть — вернётся. После перезагрузки телефона — тоже.</string>
+    <string name="settings_how_limits">Android снимает напоминания из шторки в двух случаях: если принудительно остановить Stickly или запретить ему уведомления в настройках телефона. Они вернутся, когда вы снова откроете приложение, а уведомления будут разрешены.</string>
+    <string name="settings_how_samsung">На телефонах Samsung добавьте Stickly в список «Никогда не переводить в спящий режим» в настройках батареи.</string>
+    <string name="settings_about">О приложении</string>
+    <string name="settings_version">Версия %1$s</string>
+
+    <string name="onboarding_title">Висит, пока не сделаете</string>
+    <string name="onboarding_text">Stickly держит напоминания в шторке. Для этого нужны уведомления.</string>
+    <string name="onboarding_enable">Включить уведомления</string>
+    <string name="onboarding_later">Позже</string>
+    <string name="settings_privacy">Политика конфиденциальности</string>
+    <string name="settings_licenses">Лицензии и данные карт</string>
+    <string name="settings_language">Язык</string>
+    <string name="language_name">Русский</string>
+    <!-- Раздел PRIVACY.md на этом языке -->
+    <string name="privacy_anchor">политика-конфиденциальности-stickly</string>
+</resources>

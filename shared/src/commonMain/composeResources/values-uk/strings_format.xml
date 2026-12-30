@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Даты и время: ui/format/DateText.kt -->
+<resources>
+    <string name="fmt_today">Сьогодні</string>
+    <string name="fmt_tomorrow">Завтра</string>
+    <string name="fmt_yesterday">Учора</string>
+    <!-- «вт, 29 дек» -->
+    <string name="fmt_weekday_day_month">%1$s, %2$s %3$s</string>
+    <!-- «29 дек 2027» -->
+    <string name="fmt_day_month_year">%1$s %2$s %3$s</string>
+    <!-- «29 декабря, вторник» -->
+    <string name="fmt_day_title">%1$s %2$s, %3$s</string>
+    <!-- «Декабрь 2026» -->
+    <string name="fmt_month_title">%1$s %2$s</string>
+    <!-- «Сегодня, 14:30» -->
+    <string name="fmt_date_time">%1$s, %2$s</string>
+    <string name="fmt_date_all_day">%1$s, увесь день</string>
+    <string name="fmt_snoozed_time">Відкладено до %1$s</string>
+    <string name="fmt_snoozed_tomorrow">Відкладено до завтра, %1$s</string>
+    <string name="fmt_snoozed_date">Відкладено до %1$s, %2$s</string>
+    <string-array name="fmt_weekdays_short">
+        <item>пн</item><item>вт</item><item>ср</item><item>чт</item><item>пт</item><item>сб</item><item>нд</item>
+    </string-array>
+    <string-array name="fmt_months_short">
+        <item>січ</item><item>лют</item><item>бер</item><item>квіт</item><item>трав</item><item>черв</item><item>лип</item><item>серп</item><item>вер</item><item>жовт</item><item>лист</item><item>груд</item>
+    </string-array>
+    <string-array name="fmt_months_genitive">
+        <item>січня</item><item>лютого</item><item>березня</item><item>квітня</item><item>травня</item><item>червня</item><item>липня</item><item>серпня</item><item>вересня</item><item>жовтня</item><item>листопада</item><item>грудня</item>
+    </string-array>
+    <string-array name="fmt_months_title">
+        <item>Січень</item><item>Лютий</item><item>Березень</item><item>Квітень</item><item>Травень</item><item>Червень</item><item>Липень</item><item>Серпень</item><item>Вересень</item><item>Жовтень</item><item>Листопад</item><item>Грудень</item>
+    </string-array>
+    <string-array name="fmt_months_plain">
+        <item>січень</item><item>лютий</item><item>березень</item><item>квітень</item><item>травень</item><item>червень</item><item>липень</item><item>серпень</item><item>вересень</item><item>жовтень</item><item>листопад</item><item>грудень</item>
+    </string-array>
+</resources>

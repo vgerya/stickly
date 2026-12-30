@@ -10,6 +10,7 @@ import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.model.Season
 import com.stickly.core.recurrence.OccurrenceCalculator
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -21,6 +22,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 
@@ -78,8 +80,19 @@ data class EditorState(
     /** Цвет выбран руками (или был у сохранённого): группа его уже не меняет. */
     val colorChosen: Boolean = false,
     val place: Place? = null,
+    /** Повторять только в месяцы [season], каждый год. */
+    val seasonal: Boolean = false,
+    /** null — ещё не выбирали, действует [seasonMonths] по умолчанию. */
+    val season: Season? = null,
 ) {
-    val canSave: Boolean get() = title.isNotBlank()
+    val canSave: Boolean get() = title.isNotBlank() && !seasonEmpty
+
+    /** Полгода, начиная с месяца даты начала. */
+    val seasonMonths: Season get() = season ?: date.month.number.let { Season(it, (it + 4) % 12 + 1) }
+
+    /** Например, раз в полгода с июня — в период «сентябрь–апрель» попадёт только декабрь, а «январь–апрель» пуст. */
+    val seasonEmpty: Boolean
+        get() = rule(RecurrenceEnd.Never)?.let { it.season != null && OccurrenceCalculator.firstOnOrAfter(date, it, date) == null } ?: false
 
     fun withTitle(text: String) = copy(title = text.replace('\n', ' ').limited(MAX_TITLE))
     fun withNotes(text: String) = copy(notes = text.limited(MAX_NOTES))
@@ -180,6 +193,7 @@ data class EditorState(
             weekDays = if (frequency == Frequency.WEEKLY) weekDays else emptySet(),
             monthlyMode = if (frequency == Frequency.MONTHLY) monthlyOptions[monthlyIndex].second else MonthlyMode.DayOfMonth,
             end = end,
+            season = seasonMonths.takeIf { seasonal && frequency != Frequency.YEARLY },
         )
     }
 
@@ -228,6 +242,7 @@ data class EditorState(
         dates.joinToString(","), end.name, until?.toString().orEmpty(), count.toString(),
         folderId?.toString().orEmpty(), colorChosen.toString(),
         place?.name.orEmpty(), place?.address.orEmpty(), place?.point?.lat?.toString().orEmpty(), place?.point?.lon?.toString().orEmpty(),
+        seasonal.toString(), season?.from?.toString().orEmpty(), season?.to?.toString().orEmpty(),
     )
 
     companion object {
@@ -279,6 +294,7 @@ data class EditorState(
                     },
                     until = (r.end as? RecurrenceEnd.Until)?.date,
                     count = (r.end as? RecurrenceEnd.Count)?.times?.coerceIn(COUNT_RANGE) ?: DEFAULT_COUNT,
+                    seasonal = r.season != null, season = r.season,
                 )
             }
         }
@@ -306,6 +322,9 @@ data class EditorState(
                 // Группы и цвета нет в черновике версии 1.0, места — в 1.1.
                 folderId = parts.getOrNull(16)?.toLongOrNull(), colorChosen = parts.getOrNull(17)?.toBoolean() ?: true,
                 place = place(parts.drop(18)),
+                // Периода года нет в черновике до 1.3.
+                seasonal = parts.getOrNull(22).toBoolean(),
+                season = parts.getOrNull(23)?.toIntOrNull()?.let { from -> parts.getOrNull(24)?.toIntOrNull()?.let { Season(from, it) } },
             )
         } catch (_: IllegalArgumentException) { null } catch (_: IndexOutOfBoundsException) { null }
     }

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_done">Виконано</string>
+    <string name="action_snooze">Відкласти</string>
+    <string name="action_restore">Повернути</string>
+    <string name="action_back">Назад</string>
+    <string name="action_decrease">Зменшити</string>
+    <string name="action_increase">Збільшити</string>
+    <string name="action_prev_month">Попередній місяць</string>
+    <string name="action_next_month">Наступний місяць</string>
+    <string name="action_today">Сьогодні</string>
+    <string name="state_pinned">Висить</string>
+    <string name="state_overdue">Висить, є пропущені</string>
+    <string name="state_upcoming">Попереду</string>
+    <string name="state_snoozed">Відкладено</string>
+    <string name="state_done">Виконано</string>
+    <string name="state_expanded">Розгорнуто</string>
+    <string name="state_collapsed">Згорнуто</string>
+    <string name="wheel_hours">Години</string>
+    <string name="wheel_minutes">Хвилини</string>
+    <string name="wheel_type">Ввести цифрами</string>
+    <string name="time_range_hint">Години 0–23, хвилини 0–59</string>
+    <string-array name="weekdays_short">
+        <item>Пн</item><item>Вт</item><item>Ср</item><item>Чт</item><item>Пт</item><item>Сб</item><item>Нд</item>
+    </string-array>
+    <string-array name="weekdays_full">
+        <item>понеділок</item><item>вівторок</item><item>середа</item><item>четвер</item><item>п’ятниця</item><item>субота</item><item>неділя</item>
+    </string-array>
+    <!-- Порядок как в ReminderColor -->
+    <string-array name="reminder_colors">
+        <item>Кораловий</item><item>Бурштиновий</item><item>Лаймовий</item><item>М’ятний</item><item>Небесний</item><item>Індиго</item><item>Фіолетовий</item><item>Графітовий</item>
+    </string-array>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_title">Календар</string>
+    <string name="calendar_show_day">Показати список дня</string>
+    <string name="calendar_show_month">Показати весь місяць</string>
+    <string name="calendar_new">Нове нагадування</string>
+    <string name="calendar_empty_day">На цей день нічого немає</string>
+    <string name="calendar_go_to_month">Перейти до місяця</string>
+    <string name="calendar_prev_year">Попередній рік</string>
+    <string name="calendar_next_year">Наступний рік</string>
+    <string name="calendar_all_day">Увесь день</string>
+    <string name="calendar_skipped">Пропущено</string>
+    <string name="calendar_missed">Пропущено: %1$d</string>
+    <!-- Части описания дня для TalkBack: «26 декабря, суббота, сегодня, 2 напоминания» -->
+    <string name="calendar_day_today">сьогодні</string>
+    <string name="calendar_day_none">немає нагадувань</string>
+    <plurals name="calendar_day_count">
+        <item quantity="one">%1$d нагадування</item>
+        <item quantity="few">%1$d нагадування</item>
+        <item quantity="many">%1$d нагадувань</item>
+        <item quantity="other">%1$d нагадування</item>
+    </plurals>
+</resources>

@@ -1,79 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="editor_title_new">Новое напоминание</string>
-    <string name="editor_title_edit">Напоминание</string>
-    <string name="editor_delete">Удалить</string>
-    <string name="editor_cancel">Отмена</string>
-    <string name="editor_save">Сохранить</string>
-    <string name="editor_name_hint">Что не забыть?</string>
-    <string name="editor_notes_hint">Заметка</string>
+    <string name="editor_title_new">New reminder</string>
+    <string name="editor_title_edit">Reminder</string>
+    <string name="editor_delete">Delete</string>
+    <string name="editor_cancel">Cancel</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_name_hint">What should you remember?</string>
+    <string name="editor_notes_hint">Note</string>
 
-    <string name="editor_quick_now">Сейчас</string>
-    <string name="editor_quick_hour">Через час</string>
-    <string name="editor_quick_evening">Вечером</string>
-    <string name="editor_quick_tomorrow">Завтра утром</string>
+    <string name="editor_quick_now">Now</string>
+    <string name="editor_quick_hour">In an hour</string>
+    <string name="editor_quick_evening">This evening</string>
+    <string name="editor_quick_tomorrow">Tomorrow morning</string>
 
-    <string name="editor_all_day">Весь день</string>
-    <string name="editor_date">Дата</string>
-    <string name="editor_date_in_repeat">Задаётся в повторе</string>
-    <string name="editor_next">Ближайшее: %1$s</string>
-    <string name="editor_current">Текущее: %1$s</string>
-    <string name="editor_time">Время</string>
-    <string name="editor_time_all_day">Во сколько повесить</string>
-    <string name="editor_time_passed">Это время уже прошло — напоминание повиснет сразу</string>
-    <string name="editor_time_now">Повиснет сразу после сохранения</string>
-    <string name="editor_lead">Повесить заранее</string>
-    <string name="editor_lead_none">В момент события</string>
-    <string name="editor_lead_custom">Другое</string>
-    <string name="editor_lead_amount">За сколько</string>
-    <string name="editor_unit_minutes">Минуты</string>
-    <string name="editor_unit_hours">Часы</string>
-    <string name="editor_unit_days">Дни</string>
+    <string name="editor_all_day">All day</string>
+    <string name="editor_date">Date</string>
+    <string name="editor_date_in_repeat">Set in Repeat</string>
+    <string name="editor_next">Next: %1$s</string>
+    <string name="editor_current">Current: %1$s</string>
+    <string name="editor_time">Time</string>
+    <string name="editor_time_all_day">When to pin it</string>
+    <string name="editor_time_passed">This time has passed, so the reminder will be pinned right away</string>
+    <string name="editor_time_now">It will be pinned as soon as you save</string>
+    <string name="editor_lead">Pin in advance</string>
+    <string name="editor_lead_none">At the time of the event</string>
+    <string name="editor_lead_custom">Other</string>
+    <string name="editor_lead_amount">How long before</string>
+    <string name="editor_unit_minutes">Minutes</string>
+    <string name="editor_unit_hours">Hours</string>
+    <string name="editor_unit_days">Days</string>
     <plurals name="editor_minutes">
-        <item quantity="one">%1$d минута</item><item quantity="few">%1$d минуты</item><item quantity="many">%1$d минут</item><item quantity="other">%1$d минуты</item>
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
     </plurals>
     <plurals name="editor_hours">
-        <item quantity="one">%1$d час</item><item quantity="few">%1$d часа</item><item quantity="many">%1$d часов</item><item quantity="other">%1$d часа</item>
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
     </plurals>
     <plurals name="editor_days">
-        <item quantity="one">%1$d день</item><item quantity="few">%1$d дня</item><item quantity="many">%1$d дней</item><item quantity="other">%1$d дня</item>
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
     </plurals>
 
-    <string name="editor_repeat">Повтор</string>
-    <string name="editor_repeat_none">Не повторять</string>
-    <string name="editor_repeat_day">День</string>
-    <string name="editor_repeat_week">Неделя</string>
-    <string name="editor_repeat_month">Месяц</string>
-    <string name="editor_repeat_year">Год</string>
-    <string name="editor_repeat_dates">Выбранные даты</string>
-    <string name="editor_month_day">%1$d-го числа</string>
-    <string name="editor_short_months">В коротких месяцах — в последний день</string>
-    <string name="editor_leap_day">В обычные годы — 28 февраля</string>
-    <string name="editor_dates_chosen">Выбрано: %1$d</string>
-    <string name="editor_end">Закончить</string>
-    <string name="editor_end_never">Никогда</string>
-    <string name="editor_end_until">До даты</string>
-    <string name="editor_end_count">Число раз</string>
+    <string name="editor_repeat">Repeat</string>
+    <string name="editor_repeat_none">Don’t repeat</string>
+    <string name="editor_repeat_day">Day</string>
+    <string name="editor_repeat_week">Week</string>
+    <string name="editor_repeat_month">Month</string>
+    <string name="editor_repeat_year">Year</string>
+    <string name="editor_repeat_dates">Chosen dates</string>
+    <string name="editor_month_day">On day %1$d</string>
+    <string name="editor_short_months">In shorter months, on the last day</string>
+    <string name="editor_leap_day">In ordinary years, on 28 February</string>
+    <string name="editor_dates_chosen">Chosen: %1$d</string>
+    <string name="editor_end">Ends</string>
+    <string name="editor_end_never">Never</string>
+    <string name="editor_end_until">On a date</string>
+    <string name="editor_end_count">After</string>
     <plurals name="editor_times">
-        <item quantity="one">%1$d раз</item><item quantity="few">%1$d раза</item><item quantity="many">%1$d раз</item><item quantity="other">%1$d раза</item>
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
     </plurals>
 
-    <string name="editor_history">История</string>
-    <string name="editor_history_done">Выполнено</string>
-    <string name="editor_history_skipped">Пропущено</string>
+    <string name="editor_history">History</string>
+    <string name="editor_history_done">Done</string>
+    <string name="editor_history_skipped">Skipped</string>
 
-    <string name="editor_leave_title">Сохранить изменения?</string>
-    <string name="editor_leave_title_unnamed">Выйти без сохранения?</string>
-    <string name="editor_leave_unnamed">У напоминания нет названия, поэтому сохранить его нельзя.</string>
-    <string name="editor_leave_discard">Не сохранять</string>
-    <string name="editor_leave_stay">Остаться</string>
+    <string name="editor_leave_title">Save changes?</string>
+    <string name="editor_leave_title_unnamed">Leave without saving?</string>
+    <string name="editor_leave_unnamed">The reminder has no name, so it can’t be saved.</string>
+    <string name="editor_leave_discard">Don’t save</string>
+    <string name="editor_leave_stay">Stay</string>
 
-    <string name="editor_saved_pinned">Уже висит</string>
-    <string name="editor_saved_finished">Сохранено. Повторений больше не будет</string>
-    <string name="editor_saved_today">Повиснет сегодня в %1$s</string>
-    <string name="editor_saved_tomorrow">Повиснет завтра в %1$s</string>
-    <!-- «Повиснет 29 декабря в 09:00» -->
-    <string name="editor_saved_date">Повиснет %1$d %2$s в %3$s</string>
-    <string name="editor_saved_date_year">Повиснет %1$d %2$s %3$d в %4$s</string>
-    <string name="editor_failed">Не получилось. Попробуйте ещё раз</string>
+    <string name="editor_saved_pinned">Pinned now</string>
+    <string name="editor_saved_finished">Saved. It won’t repeat again</string>
+    <string name="editor_saved_today">Will be pinned today at %1$s</string>
+    <string name="editor_saved_tomorrow">Will be pinned tomorrow at %1$s</string>
+    <string name="editor_saved_date">Will be pinned on %1$d %2$s at %3$s</string>
+    <string name="editor_saved_date_year">Will be pinned on %1$d %2$s %3$d at %4$s</string>
+    <string name="editor_failed">Something went wrong. Please try again</string>
+
+    <string name="editor_season">Which months</string>
+    <string name="editor_season_all">All year</string>
+    <string name="editor_season_part">Some months</string>
+    <string name="editor_season_empty">It would never repeat in these months. Change the months or the interval</string>
+    <string name="season_from">From</string>
+    <string name="season_to">To</string>
 </resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Группы: вкладка, экран группы, листы, строка «Группа» в редакторе -->
+<resources>
+    <string name="groups_title">Группы</string>
+    <string name="groups_new">Новая группа</string>
+    <string name="groups_none">Без группы</string>
+    <string name="groups_empty_title">Групп пока нет</string>
+    <string name="groups_empty_text">Соберите напоминания по темам — например «Дом» или «Работа» — и сразу увидите, что ближайшее в каждой.</string>
+    <string name="groups_create">Создать группу</string>
+    <string name="groups_next_spoken">Ближайшее: %1$s, %2$s</string>
+    <string name="groups_no_next">Ближайших нет</string>
+    <string name="groups_done">Выполнено: %1$d</string>
+    <string name="groups_is_empty">Пока пусто</string>
+    <string name="groups_hanging">Висит: %1$s</string>
+    <string name="groups_others">Ещё: %1$s</string>
+    <plurals name="groups_count">
+        <item quantity="one">%1$d группа</item><item quantity="few">%1$d группы</item><item quantity="many">%1$d групп</item><item quantity="other">%1$d группы</item>
+    </plurals>
+    <plurals name="groups_active">
+        <item quantity="one">%1$d напоминание</item><item quantity="few">%1$d напоминания</item><item quantity="many">%1$d напоминаний</item><item quantity="other">%1$d напоминания</item>
+    </plurals>
+
+    <string name="group_edit">Изменить группу</string>
+    <string name="group_delete">Удалить группу</string>
+    <string name="group_add_existing">Добавить существующие</string>
+    <string name="group_widget">Виджет этой группы</string>
+    <string name="group_empty_title">В группе пока пусто</string>
+    <string name="group_empty_text">Создайте напоминание или перенесите сюда те, что уже есть.</string>
+    <string name="group_clear_text">Новых напоминаний в группе нет.</string>
+    <string name="group_name_hint">Название группы</string>
+    <string name="group_name_taken">Группа с таким названием уже есть</string>
+    <string name="group_add">Добавить</string>
+    <string name="group_add_count">Добавить (%1$d)</string>
+    <string name="group_add_nothing">Все напоминания уже в этой группе.</string>
+    <string name="group_now_in">Сейчас в группе «%1$s»</string>
+    <string name="group_move_title">В группу</string>
+    <string name="group_field">Группа</string>
+</resources>

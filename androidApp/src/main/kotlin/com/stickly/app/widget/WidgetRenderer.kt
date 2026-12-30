@@ -10,6 +10,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.widget.RemoteViewsCompat
 import com.stickly.app.R
 import com.stickly.app.platform.Intents
+import com.stickly.app.platform.textLocale
 import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
 import com.stickly.core.shade.FreshestFirst
@@ -282,7 +283,7 @@ class WidgetRenderer(
             0L -> context.getString(R.string.widget_today)
             1L -> context.getString(R.string.widget_tomorrow)
             -1L -> context.getString(R.string.widget_yesterday)
-            else -> (if (at.year == today.year) DAY else DAY_YEAR).format(java).replace(".", "")
+            else -> DateTimeFormatter.ofPattern(if (at.year == today.year) "EEE, d MMM" else "d MMM yyyy", context.textLocale).format(java).replace(".", "")
         }
         return if (allDay) context.getString(R.string.notification_all_day, day)
         else context.getString(R.string.widget_day_time, day, TIME.format(java))
@@ -296,9 +297,6 @@ class WidgetRenderer(
         private const val ROW_TYPES = 5
         private const val ID_SECTION = -2L
         private const val ID_MORE = -3L
-        private val RU: Locale = Locale.forLanguageTag("ru")
-        private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", RU)
-        private val DAY_YEAR: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", RU)
-        private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", RU)
+        private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     }
 }

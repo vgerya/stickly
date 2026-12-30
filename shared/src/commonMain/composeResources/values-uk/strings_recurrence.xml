@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recur_daily">Щодня</string>
+    <string name="recur_weekly">Щотижня</string>
+    <string name="recur_monthly">Щомісяця</string>
+    <string name="recur_yearly">Щороку</string>
+    <string name="recur_workdays">У будні</string>
+    <plurals name="recur_every_days">
+        <item quantity="one">Кожен %1$d день</item>
+        <item quantity="few">Кожні %1$d дні</item>
+        <item quantity="many">Кожні %1$d днів</item>
+        <item quantity="other">Кожні %1$d дня</item>
+    </plurals>
+    <plurals name="recur_every_weeks">
+        <item quantity="one">Кожен %1$d тиждень</item>
+        <item quantity="few">Кожні %1$d тижні</item>
+        <item quantity="many">Кожні %1$d тижнів</item>
+        <item quantity="other">Кожні %1$d тижня</item>
+    </plurals>
+    <plurals name="recur_every_months">
+        <item quantity="one">Кожен %1$d місяць</item>
+        <item quantity="few">Кожні %1$d місяці</item>
+        <item quantity="many">Кожні %1$d місяців</item>
+        <item quantity="other">Кожні %1$d місяця</item>
+    </plurals>
+    <plurals name="recur_every_years">
+        <item quantity="one">Кожен %1$d рік</item>
+        <item quantity="few">Кожні %1$d роки</item>
+        <item quantity="many">Кожні %1$d років</item>
+        <item quantity="other">Кожні %1$d року</item>
+    </plurals>
+    <!-- «Каждую неделю: пн, чт» -->
+    <string name="recur_on_weekdays">%1$s: %2$s</string>
+    <!-- «Каждый месяц, 31-го», «…, до 1 мая» -->
+    <string name="recur_joined">%1$s, %2$s</string>
+    <string name="recur_day_of_month">%1$d-го</string>
+    <string name="recur_day_month">%1$d %2$s</string>
+    <string name="recur_until">до %1$d %2$s</string>
+    <string name="recur_until_year">до %1$d %2$s %3$d</string>
+    <plurals name="recur_times">
+        <item quantity="one">усього %1$d раз</item>
+        <item quantity="few">усього %1$d рази</item>
+        <item quantity="many">усього %1$d разів</item>
+        <item quantity="other">усього %1$d раза</item>
+    </plurals>
+    <string name="recur_dates">Вибрані дати: %1$d</string>
+    <!-- Пять строк по семь дней (пн–вс): первый, второй, третий, четвёртый, последний. -->
+    <string-array name="recur_nth_weekday">
+        <item>перший понеділок</item><item>перший вівторок</item><item>перша середа</item><item>перший четвер</item><item>перша п’ятниця</item><item>перша субота</item><item>перша неділя</item><item>другий понеділок</item><item>другий вівторок</item><item>друга середа</item><item>другий четвер</item><item>друга п’ятниця</item><item>друга субота</item><item>друга неділя</item><item>третій понеділок</item><item>третій вівторок</item><item>третя середа</item><item>третій четвер</item><item>третя п’ятниця</item><item>третя субота</item><item>третя неділя</item><item>четвертий понеділок</item><item>четвертий вівторок</item><item>четверта середа</item><item>четвертий четвер</item><item>четверта п’ятниця</item><item>четверта субота</item><item>четверта неділя</item><item>останній понеділок</item><item>останній вівторок</item><item>остання середа</item><item>останній четвер</item><item>остання п’ятниця</item><item>остання субота</item><item>остання неділя</item>
+    </string-array>
+    <!-- «Каждый месяц, 25-го, с сентября по апрель» -->
+    <string name="recur_season">з %1$s по %2$s</string>
+    <string name="recur_season_one">тільки %1$s</string>
+</resources>

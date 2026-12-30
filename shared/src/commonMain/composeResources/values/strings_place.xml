@@ -1,41 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Место: строка в редакторе и экран выбора -->
 <resources>
-    <string name="place_field">Место</string>
-    <string name="place_add">Добавить</string>
-    <string name="place_remove">Убрать место</string>
-    <string name="place_open">Открыть в картах</string>
-    <string name="place_no_maps">Нет приложения, которое откроет карту</string>
+    <string name="place_field">Place</string>
+    <string name="place_add">Add</string>
+    <string name="place_remove">Remove place</string>
+    <string name="place_open">Open in maps</string>
+    <string name="place_no_maps">There’s no app that can open a map</string>
 
-    <string name="place_search">Адрес или название</string>
-    <string name="place_search_words">Название места</string>
-    <string name="place_clear">Очистить</string>
-    <string name="place_on_map">Выбрать на карте</string>
-    <string name="place_locate">Где я</string>
-    <string name="place_locate_denied">Без доступа к геолокации не узнать, где вы. Место можно найти поиском или на карте.</string>
-    <string name="place_locate_failed">Не удалось узнать, где вы. Проверьте, включена ли геолокация.</string>
-    <string name="place_recent">Недавние</string>
-    <string name="place_use_words">Использовать «%1$s»</string>
-    <string name="place_use_words_text">Просто словами, без карты</string>
-    <string name="place_offline">Поиск недоступен</string>
-    <string name="place_hint_offline">Похоже, нет сети. Место можно записать словами — строка выше.</string>
-    <string name="place_nothing">Ничего не нашлось</string>
-    <string name="place_nothing_text">Попробуйте другой адрес или запишите место словами — строка выше.</string>
-    <string name="place_retry">Повторить</string>
-    <string name="place_m">%1$s м</string>
-    <string name="place_km">%1$s км</string>
+    <string name="place_search">Address or name</string>
+    <string name="place_search_words">Place name</string>
+    <string name="place_clear">Clear</string>
+    <string name="place_on_map">Choose on the map</string>
+    <string name="place_locate">My location</string>
+    <string name="place_locate_denied">Without access to location, Stickly can’t tell where you are. You can search for the place or find it on the map.</string>
+    <string name="place_locate_failed">Couldn’t find your location. Check that location is turned on.</string>
+    <string name="place_recent">Recent</string>
+    <string name="place_use_words">Use “%1$s”</string>
+    <string name="place_use_words_text">Just as text, no map</string>
+    <string name="place_offline">Search isn’t available</string>
+    <string name="place_hint_offline">You seem to be offline. You can save the place as text using the row above.</string>
+    <string name="place_nothing">Nothing found</string>
+    <string name="place_nothing_text">Try another address, or save the place as text using the row above.</string>
+    <string name="place_retry">Try again</string>
+    <string name="place_m">%1$s m</string>
+    <string name="place_km">%1$s km</string>
 
-    <string name="place_map_failed">Карта не загрузилась</string>
-    <string name="place_map_failed_text">Похоже, нет сети. Место можно записать словами — в строке поиска.</string>
-    <string name="place_hint_pan">Подвиньте карту под булавку или найдите место поиском.</string>
-    <string name="place_hint_approximate">Вы примерно здесь. Подвиньте карту, чтобы булавка указала точное место.</string>
-    <string name="place_settings">Открыть настройки</string>
-    <string name="place_looking">Ищем адрес…</string>
-    <string name="place_name">Название места</string>
-    <string name="place_unnamed">Точка на карте</string>
-    <string name="place_choose">Выбрать</string>
-    <string name="place_zoom_in">Приблизить</string>
-    <string name="place_zoom_out">Отдалить</string>
+    <string name="place_map_failed">The map didn’t load</string>
+    <string name="place_map_failed_text">You seem to be offline. You can type the place in the search box instead.</string>
+    <string name="place_hint_pan">Move the map under the pin, or search for a place.</string>
+    <string name="place_hint_approximate">You’re around here. Move the map so the pin marks the exact spot.</string>
+    <string name="place_settings">Open settings</string>
+    <string name="place_looking">Finding the address…</string>
+    <string name="place_name">Place name</string>
+    <string name="place_unnamed">Point on the map</string>
+    <string name="place_choose">Choose</string>
+    <string name="place_zoom_in">Zoom in</string>
+    <string name="place_zoom_out">Zoom out</string>
 
-    <string name="link_open">Открыть ссылку %1$s</string>
+    <string name="link_open">Open link %1$s</string>
 </resources>

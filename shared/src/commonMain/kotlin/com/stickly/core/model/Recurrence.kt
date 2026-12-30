@@ -20,6 +20,12 @@ sealed interface RecurrenceEnd {
     data class Count(val times: Int) : RecurrenceEnd
 }
 
+/** Часть года, включительно: «с сентября по апрель» — это 9..4, через Новый год. Месяцы 1..12. */
+data class Season(val from: Int, val to: Int) {
+    init { require(from in 1..12 && to in 1..12) }
+    operator fun contains(month: Int): Boolean = if (from <= to) month in from..to else month >= from || month <= to
+}
+
 sealed interface Recurrence {
     data class Rule(
         val frequency: Frequency,
@@ -29,6 +35,8 @@ sealed interface Recurrence {
         /** Только MONTHLY. */
         val monthlyMode: MonthlyMode = MonthlyMode.DayOfMonth,
         val end: RecurrenceEnd = RecurrenceEnd.Never,
+        /** Повторения вне этих месяцев пропускаются каждый год, шаг interval при этом не сбивается; null — весь год. */
+        val season: Season? = null,
     ) : Recurrence
 
     /** Произвольный набор дат (startDate всегда входит). */

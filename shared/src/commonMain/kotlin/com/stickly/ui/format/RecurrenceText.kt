@@ -5,8 +5,10 @@ import com.stickly.core.model.Frequency
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
+import com.stickly.core.model.Season
 import com.stickly.res.Res
 import com.stickly.res.fmt_months_genitive
+import com.stickly.res.fmt_months_plain
 import com.stickly.res.fmt_weekdays_short
 import com.stickly.res.recur_daily
 import com.stickly.res.recur_dates
@@ -20,6 +22,8 @@ import com.stickly.res.recur_joined
 import com.stickly.res.recur_monthly
 import com.stickly.res.recur_nth_weekday
 import com.stickly.res.recur_on_weekdays
+import com.stickly.res.recur_season
+import com.stickly.res.recur_season_one
 import com.stickly.res.recur_times
 import com.stickly.res.recur_until
 import com.stickly.res.recur_until_year
@@ -40,7 +44,7 @@ private val WORKDAYS = DayOfWeek.entries.filter { it.isoDayNumber <= 5 }.toSet()
 @Composable
 fun recurrenceText(recurrence: Recurrence, start: LocalDate): String = when (recurrence) {
     is Recurrence.Dates -> stringResource(Res.string.recur_dates, (recurrence.dates + start).size)
-    is Recurrence.Rule -> withEnd(ruleText(recurrence, start), recurrence.end, start)
+    is Recurrence.Rule -> withEnd(withSeason(ruleText(recurrence, start), recurrence.season), recurrence.end, start)
 }
 
 @Composable
@@ -103,6 +107,19 @@ internal fun nthWeekdayText(mode: MonthlyMode.NthWeekday): String {
 @Composable
 private fun monthGenitive(date: LocalDate): String =
     stringArrayResource(Res.array.fmt_months_genitive).getOrElse(date.month.number - 1) { "" }
+
+/** «…, с сентября по апрель». */
+@Composable
+private fun withSeason(text: String, season: Season?): String {
+    if (season == null) return text
+    val plain = stringArrayResource(Res.array.fmt_months_plain)
+    val to = plain.getOrElse(season.to - 1) { "" }
+    val from = stringArrayResource(Res.array.fmt_months_genitive).getOrElse(season.from - 1) { "" }
+    return stringResource(
+        Res.string.recur_joined, text,
+        if (season.from == season.to) stringResource(Res.string.recur_season_one, to) else stringResource(Res.string.recur_season, from, to),
+    )
+}
 
 @Composable
 private fun withEnd(text: String, end: RecurrenceEnd, start: LocalDate): String = when (end) {

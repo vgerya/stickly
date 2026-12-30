@@ -4,6 +4,7 @@ import com.stickly.core.model.Frequency
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
+import com.stickly.core.model.Season
 import com.stickly.core.recurrence.OccurrenceCalculator
 import kotlin.random.Random
 import kotlin.test.Test
@@ -52,6 +53,7 @@ class OccurrencePropertyTest {
             1 -> RecurrenceEnd.Until(start.plus(random.nextInt(0, 1500), DateTimeUnit.DAY))
             else -> RecurrenceEnd.Count(random.nextInt(1, 60))
         },
+        season = if (random.nextInt(3) > 0) null else Season(random.nextInt(1, 13), random.nextInt(1, 13)),
     )
 
     private fun naive(start: LocalDate, rule: Recurrence.Rule, horizon: LocalDate): List<LocalDate> {
@@ -63,11 +65,18 @@ class OccurrencePropertyTest {
         while (date <= horizon) {
             if (end is RecurrenceEnd.Until && date > end.date) break
             if (end is RecurrenceEnd.Count && result.size == end.times) break
-            if (matches(start, rule, step, date, days)) result += date
+            if (rule.season?.let { inSeason(it, date.month.number) } != false && matches(start, rule, step, date, days)) result += date
             date = date.plus(1, DateTimeUnit.DAY)
             days++
         }
         return result
+    }
+
+    /** По определению: идём от первого месяца по кругу, пока не встретим последний. */
+    private fun inSeason(season: Season, month: Int): Boolean {
+        var m = season.from
+        while (m != month) { if (m == season.to) return false; m = m % 12 + 1 }
+        return true
     }
 
     private fun matches(start: LocalDate, rule: Recurrence.Rule, step: Int, date: LocalDate, days: Int): Boolean {

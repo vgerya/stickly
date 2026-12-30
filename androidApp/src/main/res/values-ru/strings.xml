@@ -1,0 +1,46 @@
+<resources>
+    <string name="shortcut_new_short">Новое</string>
+    <string name="shortcut_new_long">Новое напоминание</string>
+    <string name="channel_reminders">Напоминания</string>
+    <string name="channel_reminders_description">Висят в шторке, пока вы их не выполните или не отложите</string>
+    <string name="action_done">Выполнено</string>
+    <string name="action_plus_hour">+1 час</string>
+    <string name="action_snooze">Отложить…</string>
+    <string name="notification_fallback_title">Напоминание</string>
+    <string name="notification_all_day">%1$s, весь день</string>
+    <string name="notification_missed">пропущено: %1$d</string>
+    <string name="notification_hidden_text">Разблокируйте, чтобы посмотреть</string>
+    <plurals name="notification_overflow_title">
+        <item quantity="one">Ещё %1$d напоминание ждёт</item>
+        <item quantity="few">Ещё %1$d напоминания ждут</item>
+        <item quantity="many">Ещё %1$d напоминаний ждут</item>
+        <item quantity="other">Ещё %1$d напоминания ждут</item>
+    </plurals>
+    <string name="notification_overflow_text">Нажмите, чтобы открыть весь список</string>
+    <string name="widget_description">Что висит сейчас и что ближайшее</string>
+    <string name="widget_pinned_count">Висят: %1$d</string>
+    <string name="widget_nothing_pinned">Ничего не висит</string>
+    <string name="widget_section_upcoming">Ближайшие</string>
+    <string name="widget_empty">Напоминаний пока нет.\nНажмите «+», чтобы добавить</string>
+    <string name="widget_empty_short">Напоминаний нет</string>
+    <string name="widget_empty_tiny">Пусто</string>
+    <string name="widget_more">Ещё %1$d — открыть список</string>
+    <string name="widget_and_more">%1$s · ещё %2$d</string>
+    <string name="widget_undo">Отменить</string>
+    <string name="widget_undo_description">Отменить выполнение: %1$s</string>
+    <string name="widget_done_description">Выполнено: %1$s</string>
+    <string name="widget_today">Сегодня</string>
+    <string name="widget_tomorrow">Завтра</string>
+    <string name="widget_yesterday">Вчера</string>
+    <string name="widget_day_time">%1$s, %2$s</string>
+    <string name="widget_config_title">Что показывать</string>
+    <string name="widget_config_text">Выберите группу для этого виджета. Изменить можно в любой момент: нажмите на виджет и удерживайте.</string>
+    <string name="widget_config_all">Все напоминания</string>
+    <string name="widget_preview_heading">Висят: 1</string>
+    <string name="widget_preview_first">Выпить витамины</string>
+    <string name="widget_preview_first_time">Сегодня, 09:00</string>
+    <string name="widget_preview_second">Созвон с дизайнером</string>
+    <string name="widget_preview_second_time">Сегодня, 18:00</string>
+    <!-- Язык этих строк: по нему форматируются даты. -->
+    <string name="text_language">ru</string>
+</resources>

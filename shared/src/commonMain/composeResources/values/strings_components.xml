@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="action_done">Выполнено</string>
-    <string name="action_snooze">Отложить</string>
-    <string name="action_restore">Вернуть</string>
-    <string name="action_back">Назад</string>
-    <string name="action_decrease">Уменьшить</string>
-    <string name="action_increase">Увеличить</string>
-    <string name="action_prev_month">Предыдущий месяц</string>
-    <string name="action_next_month">Следующий месяц</string>
-    <string name="action_today">Сегодня</string>
-    <string name="state_pinned">Висит</string>
-    <string name="state_overdue">Висит, есть пропущенные</string>
-    <string name="state_upcoming">Предстоит</string>
-    <string name="state_snoozed">Отложено</string>
-    <string name="state_done">Выполнено</string>
-    <string name="state_expanded">Развёрнуто</string>
-    <string name="state_collapsed">Свёрнуто</string>
-    <string name="wheel_hours">Часы</string>
-    <string name="wheel_minutes">Минуты</string>
-    <string name="wheel_type">Ввести цифрами</string>
-    <string name="time_range_hint">Часы 0–23, минуты 0–59</string>
+    <string name="action_done">Done</string>
+    <string name="action_snooze">Snooze</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_back">Back</string>
+    <string name="action_decrease">Decrease</string>
+    <string name="action_increase">Increase</string>
+    <string name="action_prev_month">Previous month</string>
+    <string name="action_next_month">Next month</string>
+    <string name="action_today">Today</string>
+    <string name="state_pinned">Pinned</string>
+    <string name="state_overdue">Pinned, some missed</string>
+    <string name="state_upcoming">Upcoming</string>
+    <string name="state_snoozed">Snoozed</string>
+    <string name="state_done">Done</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+    <string name="wheel_hours">Hours</string>
+    <string name="wheel_minutes">Minutes</string>
+    <string name="wheel_type">Type the time</string>
+    <string name="time_range_hint">Hours 0–23, minutes 0–59</string>
     <string-array name="weekdays_short">
-        <item>Пн</item><item>Вт</item><item>Ср</item><item>Чт</item><item>Пт</item><item>Сб</item><item>Вс</item>
+        <item>Mo</item><item>Tu</item><item>We</item><item>Th</item><item>Fr</item><item>Sa</item><item>Su</item>
     </string-array>
     <string-array name="weekdays_full">
-        <item>понедельник</item><item>вторник</item><item>среда</item><item>четверг</item><item>пятница</item><item>суббота</item><item>воскресенье</item>
+        <item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item>
     </string-array>
     <!-- Порядок как в ReminderColor -->
     <string-array name="reminder_colors">
-        <item>Коралловый</item><item>Янтарный</item><item>Лаймовый</item><item>Мятный</item><item>Небесный</item><item>Индиго</item><item>Фиолетовый</item><item>Графитовый</item>
+        <item>Coral</item><item>Amber</item><item>Lime</item><item>Mint</item><item>Sky</item><item>Indigo</item><item>Violet</item><item>Graphite</item>
     </string-array>
 </resources>

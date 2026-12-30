@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Лист «Отложить» -->
+<resources>
+    <string name="snooze_title">Отложить</string>
+    <string name="snooze_repeat_note">Следующее повторение повиснет вовремя</string>
+    <string name="snooze_min_10">10 минут</string>
+    <string name="snooze_min_30">30 минут</string>
+    <string name="snooze_hour_1">1 час</string>
+    <string name="snooze_hour_3">3 часа</string>
+    <string name="snooze_evening">Вечером</string>
+    <string name="snooze_tomorrow">Завтра утром</string>
+    <string name="snooze_monday">В понедельник</string>
+    <string name="snooze_custom">Другое время</string>
+    <string name="snooze_date">Дата</string>
+    <string name="snooze_time">Время</string>
+    <string name="snooze_past">Выберите время в будущем</string>
+</resources>

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Оболочка (вкладки, снекбары) и экран «Список» -->
+<resources>
+    <string name="tab_list">Список</string>
+    <string name="tab_calendar">Календарь</string>
+    <string name="tab_groups">Группы</string>
+    <string name="tab_list_badge">Висит: %1$d</string>
+
+    <string name="list_title">Напоминания</string>
+    <plurals name="list_pinned_count">
+        <item quantity="one">%1$d висит</item>
+        <item quantity="few">%1$d висят</item>
+        <item quantity="many">%1$d висят</item>
+        <item quantity="other">%1$d висят</item>
+    </plurals>
+    <string name="list_nothing_pinned">Ничего не висит</string>
+    <string name="list_search">Поиск</string>
+    <string name="list_settings">Настройки</string>
+    <string name="list_new">Новое напоминание</string>
+    <string name="list_missed">Пропущено: %1$d</string>
+    <string name="list_section_today">Сегодня</string>
+    <string name="list_section_tomorrow">Завтра</string>
+    <string name="list_section_week">На этой неделе</string>
+    <string name="list_section_later">Позже</string>
+    <string name="list_done">Выполненные</string>
+    <string name="list_empty_title">Пока ничего не висит</string>
+    <string name="list_empty_text">Создайте напоминание — оно останется в шторке, пока вы его не выполните.</string>
+    <string name="list_clear_title">Всё сделано</string>
+    <string name="list_clear_text">Новых напоминаний нет.</string>
+    <string name="list_create">Создать напоминание</string>
+
+    <string name="recovery_title">Данные были повреждены</string>
+    <string name="recovery_restored">Напоминания восстановлены из копии. Последние изменения могли пропасть — проверьте список.</string>
+    <string name="recovery_lost">Копии не нашлось: остались только напоминания, которые висели в шторке. Остальные придётся создать заново.</string>
+    <string name="recovery_ok">Понятно</string>
+
+    <string name="search_hint">Название, заметка, группа, место</string>
+    <string name="search_clear">Очистить</string>
+    <string name="search_empty_title">Ничего не нашлось</string>
+    <string name="search_empty_text">Попробуйте другое слово.</string>
+
+    <string name="actions_skip">Пропустить это повторение</string>
+    <string name="actions_move">В группу…</string>
+    <string name="actions_edit">Изменить</string>
+    <string name="actions_delete">Удалить</string>
+
+    <string name="message_undo">Отменить</string>
+    <string name="message_undo_many">Отменить (%1$d)</string>
+    <string name="message_failed">Не получилось. Попробуйте ещё раз</string>
+    <string name="message_skipped_short">Пропущено: %1$d</string>
+    <string name="message_done">Выполнено</string>
+    <string name="message_done_many">Выполнено: %1$d</string>
+    <string name="message_skipped">Повторение пропущено</string>
+    <string name="message_skipped_many">Пропущено повторений: %1$d</string>
+    <string name="message_deleted">Напоминание удалено</string>
+    <string name="message_deleted_many">Удалено: %1$d</string>
+    <string name="message_folder_deleted">Группа удалена, напоминания остались</string>
+    <string name="message_folder_deleted_many">Удалено групп: %1$d</string>
+    <string name="message_moved">Теперь в группе «%1$s»</string>
+    <string name="message_moved_many">Перенесено: %1$d</string>
+    <string name="message_moved_out">Теперь без группы</string>
+    <string name="message_gone">Напоминание уже удалено</string>
+    <string name="message_already_done">Напоминание уже выполнено</string>
+</resources>

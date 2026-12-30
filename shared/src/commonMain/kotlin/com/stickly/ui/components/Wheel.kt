@@ -64,6 +64,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stickly.res.Res
+import com.stickly.res.fmt_months_title
+import com.stickly.res.season_from
+import com.stickly.res.season_to
 import com.stickly.res.time_range_hint
 import com.stickly.res.wheel_hours
 import com.stickly.res.wheel_minutes
@@ -75,6 +78,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalTime
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -113,6 +117,33 @@ fun TimeWheelPicker(time: LocalTime, onTimeChange: (LocalTime) -> Unit, modifier
         }
         val minutes = listOf(0, 15, 30, 45)
         ChipGroup(minutes.map { ":" + twoDigits(it) }, minutes.indexOf(time.minute), { typing = null; setMinute(minutes[it]) })
+    }
+}
+
+/** Два месяца, 1..12: с какого и по какой. [to] может быть раньше [from] — период через Новый год. */
+@Composable
+fun MonthRangePicker(from: Int, to: Int, onChange: (from: Int, to: Int) -> Unit, modifier: Modifier = Modifier) {
+    val names = stringArrayResource(Res.array.fmt_months_title)
+    val style = MaterialTheme.typography.titleLarge
+    val itemHeight = with(LocalDensity.current) { maxOf(48.dp, style.lineHeight.toDp()) }
+    val first by rememberUpdatedState(from)
+    val last by rememberUpdatedState(to)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(true, false).forEach { start ->
+            val label = stringResource(if (start) Res.string.season_from else Res.string.season_to)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(label, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(itemHeight).clip(SticklyShapes.fab).background(SticklyTheme.colors.inset))
+                    WheelPicker(
+                        count = 12, selected = (if (start) from else to) - 1,
+                        onSelect = { if (start) onChange(it + 1, last) else onChange(first, it + 1) },
+                        label = { names.getOrElse(it) { "" } }, contentDescription = label,
+                        modifier = Modifier.fillMaxWidth(), itemHeight = itemHeight, textStyle = style,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -21,7 +21,7 @@ data class RawAddress(
 object AddressText {
     private val PLUS_CODE = Regex("(?i)\\b[23456789CFGHJMPQRVWX]{2,8}\\+[23456789CFGHJMPQRVWX]{2,3}\\b")
     private val HOUSE = Regex("\\d[\\d\\p{L}/\\-\\s]{0,7}")
-    private val UNNAMED = Regex("(?i)unnamed( road| street)?|[Бб]езымянн\\S*( \\S+)?|[Бб]ез названия")
+    private val UNNAMED = Regex("(?i)unnamed( road| street)?|[Бб]езымянн\\S*( \\S+)?|[Бб]ез названия|[Бб]езіменн\\S*( \\S+)?|[Бб]ез назви")
 
     /** [homeCountry] — страна устройства (ISO): в своей стране её название лишнее. null — показать нечего. */
     fun place(raw: RawAddress, homeCountry: String?): Place? {

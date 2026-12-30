@@ -39,6 +39,7 @@ object OccurrenceCalculator {
             is Recurrence.Rule -> {
                 val periods = Periods(start, recurrence)
                 val last = minOf(date, periods.lastDate())
+                if (last < start) return null
                 (periods.indexOf(last) downTo 0L)
                     .firstNotNullOfOrNull { k -> periods.dates(k)?.lastOrNull { it <= last } }
             }
@@ -75,6 +76,11 @@ private val MAX_DATE = LocalDate(9999, 12, 31)
 
 private fun LocalDate.plusDays(days: Long): LocalDate = LocalDate.fromEpochDays(toEpochDays() + days)
 
+private fun LocalDate.minusDay(): LocalDate = plusDays(-1)
+
+/** Повторения в сезоне считаются перебором; больше редактор задать не даёт. */
+private const val MAX_SEASONAL = 10_000L
+
 /** Номер месяца от нулевого года. */
 private val LocalDate.monthIndex: Long get() = year * 12L + (month.number - 1)
 
@@ -82,6 +88,15 @@ private class Periods(private val start: LocalDate, private val rule: Recurrence
     private val interval = rule.interval.coerceAtLeast(1).toLong()
     private val monday = start.toEpochDays() - (start.dayOfWeek.isoDayNumber - 1)
     private val weekDays = rule.weekDays.ifEmpty { setOf(start.dayOfWeek) }.map { it.isoDayNumber - 1 }.sorted()
+
+    private val season = rule.season
+
+    /** «Раз в полгода» может вечно промахиваться мимо сезона: месяцы идут по кругу, поэтому хватает двенадцати шагов. */
+    private val possible: Boolean = season == null || when (rule.frequency) {
+        Frequency.DAILY, Frequency.WEEKLY -> true
+        Frequency.MONTHLY -> (0L..11L).any { (start.monthIndex + it * (interval % 12)).mod(12L).toInt() + 1 in season }
+        Frequency.YEARLY -> start.month.number in season
+    }
 
     /** Номер периода, в который попадает [date] (или последнего начавшегося до неё). [date] >= start. */
     fun indexOf(date: LocalDate): Long = when (rule.frequency) {
@@ -104,17 +119,19 @@ private class Periods(private val start: LocalDate, private val rule: Recurrence
                     ?.let { clamped(it.toInt(), start.month.number, start.day) },
             )
         }
-        return if (all.isEmpty()) null else all.filter { it >= start }
+        return if (all.isEmpty()) null else all.filter { it >= start && (season == null || it.month.number in season) }
     }
 
     /** Дата, после которой повторений нет. Для Count — ровно дата N-го реального повторения. */
-    fun lastDate(): LocalDate = when (val end = rule.end) {
+    fun lastDate(): LocalDate = if (!possible) start.minusDay() else when (val end = rule.end) {
         RecurrenceEnd.Never -> MAX_DATE
         is RecurrenceEnd.Until -> minOf(end.date, MAX_DATE)
         is RecurrenceEnd.Count -> {
             val ordinal = end.times.coerceAtLeast(1) - 1L
             val first = dates(0).orEmpty()
-            if (ordinal < first.size) first[ordinal.toInt()]
+            if (season != null) generateSequence(0L) { it + 1 }.map(::dates).takeWhile { it != null }
+                .flatMap { it.orEmpty() }.elementAtOrNull(ordinal.coerceAtMost(MAX_SEASONAL).toInt()) ?: MAX_DATE
+            else if (ordinal < first.size) first[ordinal.toInt()]
             else {
                 val perPeriod = if (rule.frequency == Frequency.WEEKLY) weekDays.size else 1
                 val rest = ordinal - first.size

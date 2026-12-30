@@ -1,38 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Настройки, предупреждения о надёжности, онбординг -->
 <resources>
-    <string name="settings_title">Настройки</string>
-    <string name="settings_reliability">Чтобы напоминания не терялись</string>
-    <string name="settings_fix">Исправить</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_reliability">So you never lose a reminder</string>
+    <string name="settings_fix">Fix</string>
 
-    <string name="issue_notifications">Уведомления</string>
-    <string name="issue_notifications_ok">Включены</string>
-    <string name="issue_notifications_bad">Выключены: напоминания не смогут висеть в шторке</string>
-    <string name="issue_notifications_fix">Включить</string>
-    <string name="issue_alarms">Точное время</string>
-    <string name="issue_alarms_ok">Разрешено</string>
-    <string name="issue_alarms_bad">Запрещено: напоминания могут появляться с опозданием</string>
-    <string name="issue_alarms_fix">Разрешить</string>
-    <string name="issue_battery">Работа в фоне</string>
-    <string name="issue_battery_ok">Без ограничений</string>
-    <string name="issue_battery_bad">Ограничена: система может задержать напоминания</string>
-    <string name="issue_battery_fix">Снять ограничение</string>
+    <string name="issue_notifications">Notifications</string>
+    <string name="issue_notifications_ok">On</string>
+    <string name="issue_notifications_bad">Off: reminders can’t stay in your notifications</string>
+    <string name="issue_notifications_fix">Turn on</string>
+    <string name="issue_alarms">Exact time</string>
+    <string name="issue_alarms_ok">Allowed</string>
+    <string name="issue_alarms_bad">Not allowed: reminders may appear late</string>
+    <string name="issue_alarms_fix">Allow</string>
+    <string name="issue_battery">Background activity</string>
+    <string name="issue_battery_ok">Unrestricted</string>
+    <string name="issue_battery_bad">Restricted: the system may delay reminders</string>
+    <string name="issue_battery_fix">Remove restriction</string>
 
-    <string name="settings_widget">Главный экран</string>
-    <string name="settings_widget_add">Добавить виджет</string>
-    <string name="settings_widget_text">Висящие и ближайшие напоминания прямо на главном экране</string>
+    <string name="settings_widget">Home screen</string>
+    <string name="settings_widget_add">Add a widget</string>
+    <string name="settings_widget_text">Pinned and upcoming reminders right on your home screen</string>
 
-    <string name="settings_how">Как это работает</string>
-    <string name="settings_how_text">Напоминание висит в шторке, пока вы не нажмёте «Выполнено» или «Отложить». Если смахнуть — вернётся. После перезагрузки телефона — тоже.</string>
-    <string name="settings_how_limits">Android снимает напоминания из шторки в двух случаях: если принудительно остановить Stickly или запретить ему уведомления в настройках телефона. Они вернутся, когда вы снова откроете приложение, а уведомления будут разрешены.</string>
-    <string name="settings_how_samsung">На телефонах Samsung добавьте Stickly в список «Никогда не переводить в спящий режим» в настройках батареи.</string>
-    <string name="settings_about">О приложении</string>
-    <string name="settings_version">Версия %1$s</string>
+    <string name="settings_how">How it works</string>
+    <string name="settings_how_text">A reminder stays in your notifications until you tap Done or Snooze. If you swipe it away, it comes back. It also comes back after the phone restarts.</string>
+    <string name="settings_how_limits">Android removes reminders from your notifications in two cases: if you force stop Stickly, or if you turn off its notifications in the phone’s settings. They come back when you open the app again with notifications allowed.</string>
+    <string name="settings_how_samsung">On Samsung phones, add Stickly to the “Never sleeping apps” list in the battery settings.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s</string>
 
-    <string name="onboarding_title">Висит, пока не сделаете</string>
-    <string name="onboarding_text">Stickly держит напоминания в шторке. Для этого нужны уведомления.</string>
-    <string name="onboarding_enable">Включить уведомления</string>
-    <string name="onboarding_later">Позже</string>
-    <string name="settings_privacy">Политика конфиденциальности</string>
-    <string name="settings_licenses">Лицензии и данные карт</string>
+    <string name="onboarding_title">It stays until you do it</string>
+    <string name="onboarding_text">Stickly keeps reminders in your notifications, so it needs permission to send them.</string>
+    <string name="onboarding_enable">Turn on notifications</string>
+    <string name="onboarding_later">Later</string>
+    <string name="settings_privacy">Privacy policy</string>
+    <string name="settings_licenses">Licences and map data</string>
+    <string name="settings_language">Language</string>
+    <string name="language_name">English</string>
+    <!-- Раздел PRIVACY.md на этом языке -->
+    <string name="privacy_anchor">stickly-privacy-policy</string>
 </resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Место: строка в редакторе и экран выбора -->
+<resources>
+    <string name="place_field">Место</string>
+    <string name="place_add">Добавить</string>
+    <string name="place_remove">Убрать место</string>
+    <string name="place_open">Открыть в картах</string>
+    <string name="place_no_maps">Нет приложения, которое откроет карту</string>
+
+    <string name="place_search">Адрес или название</string>
+    <string name="place_search_words">Название места</string>
+    <string name="place_clear">Очистить</string>
+    <string name="place_on_map">Выбрать на карте</string>
+    <string name="place_locate">Где я</string>
+    <string name="place_locate_denied">Без доступа к геолокации не узнать, где вы. Место можно найти поиском или на карте.</string>
+    <string name="place_locate_failed">Не удалось узнать, где вы. Проверьте, включена ли геолокация.</string>
+    <string name="place_recent">Недавние</string>
+    <string name="place_use_words">Использовать «%1$s»</string>
+    <string name="place_use_words_text">Просто словами, без карты</string>
+    <string name="place_offline">Поиск недоступен</string>
+    <string name="place_hint_offline">Похоже, нет сети. Место можно записать словами — строка выше.</string>
+    <string name="place_nothing">Ничего не нашлось</string>
+    <string name="place_nothing_text">Попробуйте другой адрес или запишите место словами — строка выше.</string>
+    <string name="place_retry">Повторить</string>
+    <string name="place_m">%1$s м</string>
+    <string name="place_km">%1$s км</string>
+
+    <string name="place_map_failed">Карта не загрузилась</string>
+    <string name="place_map_failed_text">Похоже, нет сети. Место можно записать словами — в строке поиска.</string>
+    <string name="place_hint_pan">Подвиньте карту под булавку или найдите место поиском.</string>
+    <string name="place_hint_approximate">Вы примерно здесь. Подвиньте карту, чтобы булавка указала точное место.</string>
+    <string name="place_settings">Открыть настройки</string>
+    <string name="place_looking">Ищем адрес…</string>
+    <string name="place_name">Название места</string>
+    <string name="place_unnamed">Точка на карте</string>
+    <string name="place_choose">Выбрать</string>
+    <string name="place_zoom_in">Приблизить</string>
+    <string name="place_zoom_out">Отдалить</string>
+
+    <string name="link_open">Открыть ссылку %1$s</string>
+</resources>
