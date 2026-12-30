@@ -22,4 +22,14 @@ go en en-GB "Take_vitamins|Pick_up_the_order_at_the_pharmacy|Until_21:00,_code_4
 go uk uk-UA "Випити_вітаміни|Забрати_замовлення_з_аптеки|До_21:00,_код_4417|Полити_квіти"
 go ru ru-RU "Выпить_витамины|Забрать_заказ_из_аптеки|До_21:00,_код_4417|Полить_цветы"
 adb logcat -d | grep -aE "FATAL|E Stickly" > maps-out/errors.txt
+set +x
+python3 -c "import PIL" 2>/dev/null || pip install -q pillow --break-system-packages
+python3 - <<'Q'
+import base64,io
+from PIL import Image
+for n in ['shade_en','shade_uk','shade_ru']:
+    b=io.BytesIO(); Image.open(f'maps-out/{n}.png').convert('RGB').save(b,'JPEG',quality=93,subsampling=0); t=base64.b64encode(b.getvalue()).decode()
+    for i in range(0,len(t),900): print('IMG',n,t[i:i+900])
+Q
+echo "ERRS $(wc -l < maps-out/errors.txt)"; head -5 maps-out/errors.txt
 exit 0
