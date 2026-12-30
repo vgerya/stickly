@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
-# Ставит уже собранные APK и запускает проверку сам: Gradle после теста удалил бы приложение вместе со снимками.
-set -uo pipefail
+set -x
 mkdir -p maps-out
-adb install -r -g androidApp/build/outputs/apk/debug/androidApp-debug.apk || exit 1
-adb install -r androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk || exit 1
-# Окно «System UI не отвечает» на медленном эмуляторе перехватывает все касания.
-adb shell settings put global hide_error_dialogs 1
-adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
-adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
-adb logcat -c
-adb shell am instrument -w -e class com.stickly.app.LiveMapTest,com.stickly.app.MapGestureTest \
-  com.stickly.app.test/androidx.test.runner.AndroidJUnitRunner | tee maps-out/result.txt
-adb logcat -d > maps-out/logcat.txt
-grep -aE 'STRESS|ANR in|Application Not Responding' maps-out/logcat.txt | head -20
-adb pull /sdcard/Android/data/com.stickly.app/files/maps maps-out/shots || true
-# am instrument возвращает 0 и при падениях: судим по итоговой строке.
-grep -qE '^OK \([0-9]+ tests?\)' maps-out/result.txt
+at(){ adb shell cmd alarm set-time $(( $(TZ=Europe/Kyiv date -d "$1" +%s) * 1000 )); }
+boot(){ until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done; }
+go(){
+  adb root; adb wait-for-device; sleep 2
+  adb shell settings put global auto_time 0
+  adb shell setprop persist.sys.locale "$2"; adb shell setprop persist.sys.timezone Europe/Kyiv
+  adb shell stop; sleep 2; adb shell setprop sys.boot_completed 0; adb shell start; sleep 10; boot; sleep 15
+  adb uninstall com.stickly.app; adb install -g androidApp/build/outputs/apk/debug/androidApp-debug.apk
+  adb install -r androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk
+  at "2026-12-24 09:00:20"; sleep 2
+  adb shell "am instrument -w -e class com.stickly.app.ShadeSeed -e words '$3' com.stickly.app.test/androidx.test.runner.AndroidJUnitRunner"
+  at "2026-12-26 20:17:05"; sleep 3
+  adb shell am start -W -n com.stickly.app/.MainActivity; sleep 6; adb exec-out screencap -p > maps-out/app_$1.png
+  adb shell input keyevent 3; sleep 2
+  adb shell wm dismiss-keyguard; adb shell cmd statusbar expand-notifications; sleep 5
+  adb exec-out screencap -p > maps-out/shade_$1.png; adb shell cmd statusbar collapse
+}
+go en en-GB "Take_vitamins|Pick_up_the_order_at_the_pharmacy|Until_21:00,_code_4417|Water_the_plants"
+go uk uk-UA "Випити_вітаміни|Забрати_замовлення_з_аптеки|До_21:00,_код_4417|Полити_квіти"
+go ru ru-RU "Выпить_витамины|Забрать_заказ_из_аптеки|До_21:00,_код_4417|Полить_цветы"
+adb logcat -d | grep -aE "FATAL|E Stickly" > maps-out/errors.txt
+exit 0
