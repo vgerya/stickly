@@ -26,6 +26,8 @@ sqldelight-native = { module = "app.cash.sqldelight:native-driver", version.ref 
 sqldelight-jvm = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 androidx-core = { module = "androidx.core:core-ktx", version.ref = "core" }
+play-location = { module = "com.google.android.gms:play-services-location", version = "21.3.0" }
+exifinterface = { module = "androidx.exifinterface:exifinterface", version = "1.4.1" }
 maplibre = { module = "org.maplibre.gl:android-sdk-opengl", version = "13.8.1" }
 core-remoteviews = { module = "androidx.core:core-remoteviews", version = "1.1.0" }
 androidx-test-core = { module = "androidx.test:core-ktx", version.ref = "androidxTest" }

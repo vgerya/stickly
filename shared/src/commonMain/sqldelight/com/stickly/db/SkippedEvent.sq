@@ -1,0 +1,16 @@
+-- События календаря, которые удалили в Stickly: возвращать их сверка не должна.
+CREATE TABLE skipped_event (
+  origin TEXT NOT NULL PRIMARY KEY
+);
+
+selectAll:
+SELECT origin FROM skipped_event;
+
+skip:
+INSERT OR IGNORE INTO skipped_event(origin) VALUES (?);
+
+unskip:
+DELETE FROM skipped_event WHERE origin = ?;
+
+forget:
+DELETE FROM skipped_event;

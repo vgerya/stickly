@@ -46,6 +46,7 @@ import com.stickly.res.state_overdue
 import com.stickly.res.state_pinned
 import com.stickly.res.state_snoozed
 import com.stickly.res.state_upcoming
+import com.stickly.ui.photo.PhotoStrip
 import com.stickly.ui.theme.SticklyShapes
 import com.stickly.ui.theme.SticklyTheme
 import org.jetbrains.compose.resources.stringResource
@@ -83,6 +84,7 @@ fun ReminderCard(
     placeText: String? = null,
     folderText: String? = null,
     missedText: String? = null,
+    photos: List<String> = emptyList(),
     onLongClick: (() -> Unit)? = null,
     onDone: (() -> Unit)? = null,
     onSnooze: (() -> Unit)? = null,
@@ -111,9 +113,9 @@ fun ReminderCard(
         }
     TimelineRow(mark, color, modifier, line) { if (pinned) {
         PinnedCard(title, shownTime, color, interaction, Modifier, notes, repeatText, placeText, folderText,
-            missedText.takeIf { state == ReminderCardState.OVERDUE }, onDone, onSnooze, doneLabel, snoozeLabel)
+            missedText.takeIf { state == ReminderCardState.OVERDUE }, onDone, onSnooze, doneLabel, snoozeLabel, photos)
     } else {
-        QuietCard(title, shownTime, state, interaction, Modifier, notes, repeatText, placeText, folderText, onRestore)
+        QuietCard(title, shownTime, state, interaction, Modifier, notes, repeatText, placeText, folderText, onRestore, photos)
     } }
 }
 
@@ -121,7 +123,7 @@ fun ReminderCard(
 private fun PinnedCard(
     title: String, timeText: String?, color: ReminderColor, interaction: Modifier, modifier: Modifier,
     notes: String?, repeatText: String?, placeText: String?, folderText: String?, missedText: String?,
-    onDone: (() -> Unit)?, onSnooze: (() -> Unit)?, doneLabel: String, snoozeLabel: String,
+    onDone: (() -> Unit)?, onSnooze: (() -> Unit)?, doneLabel: String, snoozeLabel: String, photos: List<String>,
 ) {
     val label = SticklyTheme.colors.label(color)
     val type = MaterialTheme.typography
@@ -147,6 +149,7 @@ private fun PinnedCard(
                 Spacer(Modifier.height(8.dp))
                 MetaLine(repeatText, placeText, folderText, label.onContainer)
             }
+            PhotoStrip(photos, Modifier.padding(top = 10.dp))
             if (onDone != null || onSnooze != null) {
                 Spacer(Modifier.height(14.dp))
                 AdaptiveButtonRow {
@@ -162,7 +165,7 @@ private fun PinnedCard(
 @Composable
 private fun QuietCard(
     title: String, timeText: String?, state: ReminderCardState, interaction: Modifier,
-    modifier: Modifier, notes: String?, repeatText: String?, placeText: String?, folderText: String?, onRestore: (() -> Unit)?,
+    modifier: Modifier, notes: String?, repeatText: String?, placeText: String?, folderText: String?, onRestore: (() -> Unit)?, photos: List<String>,
 ) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -187,6 +190,7 @@ private fun QuietCard(
             }
             val repeat = repeatText.takeIf { !done }
             if (repeat != null || placeText != null || folderText != null) MetaLine(repeat, placeText, folderText, scheme.onSurfaceVariant, Modifier.padding(top = 4.dp))
+            if (!done) PhotoStrip(photos, Modifier.padding(top = 8.dp))
         }
         if (done && onRestore != null) {
             SticklyButton(stringResource(Res.string.action_restore), onRestore, style = SticklyButtonStyle.TEXT)

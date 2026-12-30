@@ -13,6 +13,7 @@ import com.stickly.app.widget.WidgetClickActivity
 import com.stickly.app.widget.WidgetPinnedReceiver
 import com.stickly.core.model.Reminder
 import com.stickly.ui.DeepLink
+import com.stickly.ui.NewDraft
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -33,6 +34,9 @@ object Intents {
     private const val SNOOZE = "com.stickly.app.action.SNOOZE"
     private const val NEW = "com.stickly.app.action.NEW"
     private val WIDGET_ACTIONS = setOf(WIDGET_DONE, WIDGET_UNDO)
+    /** Ярлык на значке приложения. */
+    private const val SPEAK = "com.stickly.app.action.SPEAK"
+    private const val EXTRA_DRAFT = "draft"
     private const val EXTRA_TOKEN = "token"
     private const val EXTRA_CONTENT = "content"
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -88,14 +92,23 @@ object Intents {
                 null -> action = Intent.ACTION_MAIN
                 is DeepLink.Open -> setAction(OPEN).setData(uri(link.reminderId))
                 is DeepLink.Snooze -> setAction(SNOOZE).setData(uri(link.reminderId))
-                is DeepLink.New -> setAction(NEW).setData(link.folderId?.let(::folderUri))
+                is DeepLink.New -> setAction(NEW).setData(link.folderId?.let(::folderUri)).also { i -> link.draft?.let { i.putExtra(EXTRA_DRAFT, pack(it)) } }
             }
         }
+
+    private fun pack(draft: NewDraft) = Bundle().apply {
+        putString("text", draft.text); putString("notes", draft.notes)
+        putStringArrayList("photos", ArrayList(draft.photos)); putBoolean("listen", draft.listen)
+    }
+
+    private fun unpack(b: Bundle) =
+        NewDraft(b.getString("text").orEmpty(), b.getString("notes").orEmpty(), b.getStringArrayList("photos").orEmpty(), b.getBoolean("listen"))
 
     fun deepLink(intent: Intent?): DeepLink? = when (intent?.action) {
         OPEN -> reminderId(intent)?.let(DeepLink::Open)
         SNOOZE -> reminderId(intent)?.let(DeepLink::Snooze)
-        NEW -> DeepLink.New(folderId(intent))
+        NEW -> DeepLink.New(folderId(intent), intent.getBundleExtra(EXTRA_DRAFT)?.let(::unpack))
+        SPEAK -> DeepLink.New(draft = NewDraft(listen = true))
         else -> null
     }
 

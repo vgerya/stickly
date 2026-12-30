@@ -1,5 +1,7 @@
 package com.stickly.ui.list
 
+import androidx.compose.material.icons.rounded.CalendarMonth
+import com.stickly.res.actions_export
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +46,8 @@ fun ActionsSheet(
     onDelete: () -> Unit,
     /** null — точки на карте нет. */
     onOpenPlace: (() -> Unit)? = null,
+    /** null — календаря у платформы нет. */
+    onExport: (() -> Unit)? = null,
 ) {
     val closer = rememberSheetCloser(onDismiss)
     SticklyBottomSheet(item.title, onDismiss, sheetState = closer.state) {
@@ -64,6 +68,7 @@ fun ActionsSheet(
                 stringResource(Res.string.actions_move), icon = Icons.Rounded.Folder, onClick = onMove,
                 value = item.folderName,
             )
+            if (onExport != null) SettingRow(stringResource(Res.string.actions_export), icon = Icons.Rounded.CalendarMonth, onClick = { closer.close(onExport) })
             SettingRow(stringResource(Res.string.actions_edit), icon = Icons.Rounded.Edit, onClick = onEdit)
             SettingRow(stringResource(Res.string.actions_delete), icon = Icons.Rounded.Delete, onClick = { closer.close(onDelete) })
         }

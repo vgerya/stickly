@@ -56,4 +56,11 @@
     <string name="sound_signal">Insistent beep</string>
     <string name="sound_silent">No sound</string>
     <string name="sound_custom">Your own sound</string>
+    <string name="notification_arrived">You’re here</string>
+    <string name="notification_left">You’ve left</string>
+    <string name="share_label">Remind me in Stickly</string>
+    <string name="voice_prompt">For example: tomorrow at 9 pay the bill</string>
+    <string name="voice_tile">Say a reminder</string>
+    <string name="shortcut_speak_short">Say it</string>
+    <string name="shortcut_speak_long">Say a reminder</string>
 </resources>

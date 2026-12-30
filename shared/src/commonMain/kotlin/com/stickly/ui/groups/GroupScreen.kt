@@ -92,7 +92,7 @@ fun GroupScreen(
                 HeaderAction(Icons.Rounded.Delete, stringResource(Res.string.group_delete), onDelete)
             }
         },
-        floatingActionButton = { SticklyFab(stringResource(Res.string.list_new), actions::create) },
+        floatingActionButton = { SticklyFab(stringResource(Res.string.list_new), actions::create, onSpeak = actions.onSpeak) },
     ) { inner ->
         if (own == null || gone) return@LargeTitleScaffold
         val side = screenSidePadding()

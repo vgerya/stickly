@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nag_title">Keep ringing until done</string>
+    <string name="nag_off">Ring once</string>
+    <string name="nag_hint">It will ring again until you tap “Done” or “Snooze”. At night too</string>
+    <plurals name="nag_minutes">
+        <item quantity="one">Every %1$d minute</item>
+        <item quantity="other">Every %1$d minutes</item>
+    </plurals>
+    <string name="nag_hour">Every hour</string>
+
+    <string name="photo_title">Photos</string>
+    <string name="photo_gallery">Add from gallery</string>
+    <string name="photo_camera">Take a photo</string>
+    <string name="photo_number">Photo %1$d</string>
+    <string name="photo_remove">Remove photo</string>
+    <string name="photo_close">Close</string>
+    <string name="photo_failed">Couldn’t add the photo</string>
+
+    <string name="phrase_speak">Say it</string>
+
+    <string name="place_when_time">On time</string>
+    <string name="place_when_arrive">When I arrive</string>
+    <string name="place_when_leave">When I leave</string>
+    <string name="place_deadline">Will be pinned when you’re there (within about 150 metres). If not, then at: %1$s</string>
+    <string name="place_not_allowed">Without “Allow all the time” location access it will only be pinned on time</string>
+    <string name="place_allow">Allow</string>
+    <string name="place_access_title">Background location</string>
+    <string name="place_access_text">Stickly collects location data to pin a reminder when you arrive at or leave the place you chose, even when the app is closed or not in use. Coordinates are not stored or sent anywhere.\n\nOn the next screen choose “Allow all the time” and precise location.</string>
+    <string name="place_access_continue">Continue</string>
+    <string name="place_access_later">Not now</string>
+    <string name="place_text_arrive">When I arrive: %1$s</string>
+    <string name="place_text_leave">When I leave: %1$s</string>
+
+    <string name="calendar_link_title">Google Calendar</string>
+    <string name="calendar_link_connect">Connect calendar</string>
+    <string name="calendar_link_text">Events from your phone’s calendar will appear in Stickly and stay pinned until done</string>
+    <string name="calendar_link_denied">No access to the calendar. Allow it in phone settings: Apps → Stickly → Permissions</string>
+    <string name="calendar_link_off">Disconnect</string>
+    <string name="calendar_link_off_text">Future events will disappear from Stickly. What’s already pinned will stay</string>
+    <string name="calendar_link_voice">With the calendar connected, voice works too: “Hey Google, add to my calendar: pay the bill tomorrow at 9”</string>
+
+    <string name="actions_export">Add to calendar</string>
+    <string name="actions_export_none">There’s no calendar app on this phone</string>
+</resources>

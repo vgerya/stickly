@@ -51,6 +51,12 @@ interface ReminderRepository {
     /** Вернуть удалённое с прежними id. Если напоминание с этим id уже есть, ничего не меняет и возвращает false. */
     suspend fun restoreDeleted(deleted: DeletedReminder): Boolean
 
+    /** Ключи событий календаря, удалённых в Stickly. Пополняет их [delete], возвращает — [restoreDeleted]. */
+    suspend fun skippedEvents(): Set<String> = emptySet()
+    /** Событие исчезло из календаря: убрать напоминание, не запоминая ключ. */
+    suspend fun dropEvent(id: Long) { delete(id) }
+    suspend fun forgetSkippedEvents() {}
+
     fun observeFolders(): Flow<List<Folder>>
     suspend fun getFolders(): List<Folder>
     /** id == 0 — вставка в конец (position назначается), иначе запись под этим id. Возвращает id. */

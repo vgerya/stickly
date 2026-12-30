@@ -1,5 +1,10 @@
 package com.stickly.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.rounded.Mic
+import org.jetbrains.compose.resources.stringResource
+import com.stickly.res.Res
+import com.stickly.res.phrase_speak
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -117,7 +122,19 @@ fun SticklyFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector = Icons.Rounded.Add,
+    /** Вторая кнопка — «сказать»; null — нет. */
+    onSpeak: (() -> Unit)? = null,
 ) {
+    if (onSpeak != null) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FloatingActionButton(
+                onSpeak, Modifier.size(52.dp), SticklyShapes.fab, SticklyTheme.colors.inset, MaterialTheme.colorScheme.onSurface,
+                FloatingActionButtonDefaults.elevation(3.dp, 3.dp, 3.dp, 4.dp),
+            ) { Icon(Icons.Rounded.Mic, stringResource(Res.string.phrase_speak), Modifier.size(24.dp)) }
+            SticklyFab(contentDescription, onClick, modifier, icon)
+        }
+        return
+    }
     FloatingActionButton(
         onClick = onClick,
         modifier = modifier.size(64.dp),

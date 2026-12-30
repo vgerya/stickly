@@ -6,6 +6,9 @@ import com.stickly.core.model.Completion
 import com.stickly.core.model.DeletedFolder
 import com.stickly.core.model.DeletedReminder
 import com.stickly.core.model.Folder
+import com.stickly.core.model.PlaceTrigger
+import com.stickly.core.calendar.CalendarEvent
+import com.stickly.core.calendar.CalendarPlanner
 import com.stickly.core.model.Reminder
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -139,6 +142,26 @@ class ReminderService(
      */
     suspend fun moveToFolder(reminderIds: Collection<Long>, folderId: Long?): Boolean =
         mutate { repository.moveToFolder(reminderIds, folderId) }
+
+    /** Система сообщила, что человек пришёл в место или ушёл. Событие могло опоздать: проверяем, что его ещё ждут. */
+    suspend fun reachPlace(ids: Collection<Long>, trigger: PlaceTrigger) = mutate {
+        val marks = ids.mapNotNull { repository.get(it) }.filter { it.placeTrigger == trigger }
+            .mapNotNull { r -> ReminderEngine.reachPlace(r, clock.now(), zone()).takeIf { it != r }?.let { r.id to it.heldThrough!! } }
+        if (marks.isNotEmpty()) repository.hold(marks.toMap())
+    }
+
+    /** Привести напоминания в соответствие с календарём телефона. [events] — всё, что в нём есть в окне сверки. */
+    suspend fun syncCalendar(events: List<CalendarEvent>) = mutate {
+        val plan = CalendarPlanner.plan(events, repository.getAll(), repository.skippedEvents(), clock.now(), zone())
+        plan.save.forEach { r ->
+            val previous = if (r.id == 0L) null else repository.get(r.id)
+            repository.save(ReminderEngine.schedule(r, previous, clock.now(), zone()))
+        }
+        plan.drop.forEach { repository.dropEvent(it) }
+    }
+
+    /** Календарь отключили или выбрали заново: удалённое раньше можно предлагать снова. */
+    suspend fun forgetSkippedEvents() = repository.forgetSkippedEvents()
 
     /** Вызывать при старте, перезагрузке, будильнике, смене времени/пояса, смахивании уведомления. */
     suspend fun resync() = mutate { }

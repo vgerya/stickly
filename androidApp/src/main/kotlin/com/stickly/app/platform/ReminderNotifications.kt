@@ -9,9 +9,11 @@ import android.media.AudioAttributes
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import com.stickly.app.R
+import com.stickly.app.photo.PhotoStore
 import com.stickly.core.data.RecurrenceCodec
 import com.stickly.core.engine.PinnedState
 import com.stickly.core.model.Place
+import com.stickly.core.model.PlaceTrigger
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
 import com.stickly.core.model.ReminderSound
@@ -28,6 +30,7 @@ import kotlinx.datetime.toJavaLocalDateTime
 class ReminderNotifications(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val sounds = SoundStore(context)
+    private val photos = PhotoStore(context)
 
     /** Можно ли вообще что-то показать (разрешение и канал не выключены). */
     fun canPost(): Boolean {
@@ -96,7 +99,7 @@ class ReminderNotifications(private val context: Context) {
     /** Меняется, только когда меняется видимое содержимое или то, на что действуют кнопки. */
     fun contentKey(item: PinnedItem): String = with(item.reminder) {
         "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}|$folderId" +
-            (place?.let { "|${it.name}" } ?: "") + languageKey() + soundOf(item).let { if (it == ReminderSound.Phone) "" else "|${channelId(it)}" }
+            (place?.let { "|${it.name}" } ?: "") + (photos.firstOrNull()?.let { "|$it" } ?: "") + (if (item.early) "|early" else "") + languageKey() + soundOf(item).let { if (it == ReminderSound.Phone) "" else "|${channelId(it)}" }
     }
 
     /** Сменили язык — перерисовываем. Без места, по-русски и с обычным звуком ключ прежний: после обновления висящее не перевыпускается зря. */
@@ -106,7 +109,11 @@ class ReminderNotifications(private val context: Context) {
     fun build(item: PinnedItem, alert: Boolean, plain: Boolean = false): Notification {
         val reminder = item.reminder
         val title = reminder.title.ifBlank { context.getString(R.string.notification_fallback_title) }
-        val line = subtitle(item) + (reminder.place?.let { " · ${it.name}" } ?: "")
+        val line = when {
+            !item.early -> subtitle(item)
+            reminder.placeTrigger == PlaceTrigger.LEAVE -> context.getString(R.string.notification_left)
+            else -> context.getString(R.string.notification_arrived)
+        } + (reminder.place?.let { " · ${it.name}" } ?: "")
         val notes = reminder.notes.trim()
         val content = pack(item)
         return base(alert, if (plain) CHANNEL else ensureChannel(soundOf(item)))
@@ -114,6 +121,7 @@ class ReminderNotifications(private val context: Context) {
             .setContentText(if (notes.isEmpty()) line else "$line · ${notes.replace('\n', ' ')}")
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (notes.isEmpty()) line else "$line\n$notes"))
             .setColor(reminder.color.argb())
+            .setLargeIcon(reminder.photos.firstOrNull()?.let { photos.load(it, 256) })
             .setWhen(item.state.eventAt.toEpochMilliseconds())
             .setShowWhen(!reminder.allDay)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -200,6 +208,11 @@ class ReminderNotifications(private val context: Context) {
         r.place?.let { putString("placeName", it.name) }
         r.sound?.let { putString("sound", it.encode()) }
         item.groupSound?.let { putString("groupSound", it.encode()) }
+        r.photos.takeIf { it.isNotEmpty() }?.let { putStringArray("photos", it.toTypedArray()) }
+        if (item.early) putBoolean("early", true)
+        r.placeTrigger?.let { putString("trigger", it.name) }
+        if (r.nagMinutes > 0) putInt("nag", r.nagMinutes)
+        r.origin?.let { putString("origin", it) }
         putString("occurrence", item.state.occurrence.toString())
         putInt("missed", item.state.missed)
         putString("eventAt", item.state.eventAt.toString())
@@ -229,9 +242,14 @@ class ReminderNotifications(private val context: Context) {
                 folderId = if (content.containsKey("folderId")) content.getLong("folderId") else null,
                 place = content.getString("placeName")?.let { Place(it) },
                 sound = ReminderSound.decode(content.getString("sound")),
+                photos = content.getStringArray("photos")?.toList().orEmpty(),
+                nagMinutes = content.getInt("nag"),
+                origin = content.getString("origin"),
+                placeTrigger = PlaceTrigger.entries.firstOrNull { it.name == content.getString("trigger") },
             ),
             PinnedState(occurrence, content.getInt("missed"), Instant.parse(text("eventAt")), Instant.parse(text("pinnedAt"))),
             ReminderSound.decode(content.getString("groupSound")),
+            content.getBoolean("early"),
         )
     }.getOrNull()
 

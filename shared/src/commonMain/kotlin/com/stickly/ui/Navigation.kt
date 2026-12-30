@@ -36,11 +36,16 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
     val top: Overlay? get() = stack.lastOrNull()
 
     /** Второе быстрое нажатие не открывает тот же экран дважды. */
-    fun openEditor(reminderId: Long?, date: LocalDate? = null, folderId: Long? = null) {
+    fun openEditor(reminderId: Long?, date: LocalDate? = null, folderId: Long? = null, draft: NewDraft? = null) {
         val current = top
         if (current is Overlay.Editor && current.reminderId == reminderId) return
         stack = stack + Overlay.Editor(++lastKey, reminderId, date, folderId)
+        draft?.let { drafts[lastKey] = it }
     }
+
+    /** С чем открыт редактор. Нужно один раз, дальше черновик хранит он сам. */
+    private val drafts = HashMap<Int, NewDraft>()
+    fun draftOf(key: Int): NewDraft? = drafts[key]
 
     /** Есть ли что терять в редакторе с этим ключом. Сообщает сам редактор; молчит — считаем, что есть. */
     private val dirty = HashMap<Int, Boolean>()
@@ -51,10 +56,11 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
      * Новое напоминание извне (виджет). Открытый нетронутый новый редактор уступает место, черновик остаётся под новым.
      * Возвращает ключ закрытого экрана.
      */
-    fun openNewFromLink(folderId: Long?): Int? {
+    fun openNewFromLink(folderId: Long?, draft: NewDraft? = null): Int? {
         val untouched = (top as? Overlay.Editor)?.takeIf { it.reminderId == null && dirty[it.key] == false }
         val rest = if (untouched == null) stack else stack - untouched
         stack = rest + Overlay.Editor(++lastKey, null, null, folderId)
+        draft?.let { drafts[lastKey] = it }
         return untouched?.key
     }
 
@@ -72,6 +78,7 @@ internal class Navigator(tab: Tab = Tab.LIST, stack: List<Overlay> = emptyList()
     fun close(key: Int) {
         stack = stack.filterNot { it.key == key }
         dirty.remove(key)
+        drafts.remove(key)
     }
 
     /** Лист закрывается, только если его не успели сменить другим. */

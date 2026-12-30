@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nag_title">Звенеть, пока не выполнено</string>
+    <string name="nag_off">Один раз</string>
+    <string name="nag_hint">Будет звенеть снова, пока не нажмёте «Выполнено» или «Отложить». Ночью тоже</string>
+    <plurals name="nag_minutes">
+        <item quantity="one">Каждую %1$d минуту</item><item quantity="few">Каждые %1$d минуты</item><item quantity="many">Каждые %1$d минут</item><item quantity="other">Каждые %1$d минуты</item>
+    </plurals>
+    <string name="nag_hour">Каждый час</string>
+
+    <string name="photo_title">Фото</string>
+    <string name="photo_gallery">Добавить из галереи</string>
+    <string name="photo_camera">Снять</string>
+    <string name="photo_number">Фото %1$d</string>
+    <string name="photo_remove">Убрать фото</string>
+    <string name="photo_close">Закрыть</string>
+    <string name="photo_failed">Не удалось добавить фото</string>
+
+    <string name="phrase_speak">Сказать</string>
+
+    <string name="place_when_time">В срок</string>
+    <string name="place_when_arrive">Когда приду</string>
+    <string name="place_when_leave">Когда уйду</string>
+    <string name="place_deadline">Повиснет, когда окажетесь там (примерно 150 метров). Если нет — в срок: %1$s</string>
+    <string name="place_not_allowed">Без доступа к геолокации «Всегда» повиснет только в срок</string>
+    <string name="place_allow">Разрешить</string>
+    <string name="place_access_title">Геолокация в фоне</string>
+    <string name="place_access_text">Stickly следит за геолокацией, даже когда приложение закрыто или не используется, чтобы повесить напоминание, когда вы придёте в выбранное место или уйдёте оттуда. Координаты не сохраняются и никуда не отправляются.\n\nВ следующем окне выберите «Разрешить всегда» и точную геолокацию.</string>
+    <string name="place_access_continue">Продолжить</string>
+    <string name="place_access_later">Не сейчас</string>
+    <string name="place_text_arrive">Когда приду: %1$s</string>
+    <string name="place_text_leave">Когда уйду: %1$s</string>
+
+    <string name="calendar_link_title">Google Календарь</string>
+    <string name="calendar_link_connect">Подключить календарь</string>
+    <string name="calendar_link_text">События из календаря телефона сами появятся в Stickly и будут висеть, пока не выполните</string>
+    <string name="calendar_link_denied">Нет доступа к календарю. Разрешите его в настройках телефона: Приложения → Stickly → Разрешения</string>
+    <string name="calendar_link_off">Отключить</string>
+    <string name="calendar_link_off_text">Будущие события исчезнут из Stickly. То, что уже висит, останется</string>
+    <string name="calendar_link_voice">С подключённым календарём работает голос: «Окей, Google, добавь в календарь завтра в 9 оплатить интернет»</string>
+
+    <string name="actions_export">Добавить в календарь</string>
+    <string name="actions_export_none">На телефоне нет приложения календаря</string>
+</resources>

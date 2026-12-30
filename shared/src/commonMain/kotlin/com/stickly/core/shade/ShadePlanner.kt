@@ -24,6 +24,8 @@ data class RingState(
     val eventPassed: Boolean,
     /** Когда напоминание исчезло из базы; память хранится ещё сутки ради «Отменить». */
     val missingSince: Instant? = null,
+    /** Когда звенели в последний раз: от этого момента считаем повтор звонка. */
+    val rangAt: Instant? = null,
 )
 
 data class ShadePost(val item: PinnedItem, val alert: Boolean)
@@ -33,6 +35,8 @@ data class ShadePlan(
     /** Сколько не поместилось в лимит системы и ушло в сводку. */
     val overflow: Int,
     val rings: Map<Long, RingState>,
+    /** Когда пора звенеть повторно. */
+    val nextNag: Instant? = null,
 )
 
 /** Чистое решение: что показать, что со звуком, что запомнить. */
@@ -62,13 +66,22 @@ object ShadePlanner {
         reminders: List<Reminder>, snapshot: ShadeSnapshot, rings: Map<Long, RingState>, now: Instant, maxVisible: Int,
     ): ShadePlan {
         val ordered = snapshot.pinned.sortedWith(FreshestFirst)
-        val alerts = ordered.associate { it.reminder.id to shouldAlert(it, rings[it.reminder.id], now) }
+        val alerts = ordered.associate {
+            val state = rings[it.reminder.id]
+            it.reminder.id to (shouldAlert(it, state, now) || state != null && state.pinned && (nagAt(it.reminder, state) ?: Instant.DISTANT_FUTURE) <= now)
+        }
+        val visible = ordered.take(maxVisible)
+        val memory = remember(reminders, ordered, rings, now, alerts)
         return ShadePlan(
-            posts = ordered.take(maxVisible).map { ShadePost(it, alerts.getValue(it.reminder.id)) },
+            posts = visible.map { ShadePost(it, alerts.getValue(it.reminder.id)) },
             overflow = (ordered.size - maxVisible).coerceAtLeast(0),
-            rings = remember(reminders, ordered, rings, now),
+            rings = memory,
+            nextNag = visible.mapNotNull { nagAt(it.reminder, memory[it.reminder.id]) }.minOrNull(),
         )
     }
+
+    private fun nagAt(reminder: Reminder, state: RingState?): Instant? =
+        if (reminder.nagMinutes <= 0) null else state?.rangAt?.plus(reminder.nagMinutes.minutes)
 
     private fun shouldAlert(item: PinnedItem, state: RingState?, now: Instant): Boolean {
         val snoozedUntil = item.reminder.snoozedUntil
@@ -84,7 +97,7 @@ object ShadePlanner {
     }
 
     private fun remember(
-        reminders: List<Reminder>, pinned: List<PinnedItem>, rings: Map<Long, RingState>, now: Instant,
+        reminders: List<Reminder>, pinned: List<PinnedItem>, rings: Map<Long, RingState>, now: Instant, alerts: Map<Long, Boolean>,
     ): Map<Long, RingState> {
         val existing = reminders.mapTo(HashSet()) { it.id }
         val pinnedIds = pinned.mapTo(HashSet()) { it.reminder.id }
@@ -109,6 +122,12 @@ object ShadePlanner {
                 pinned = true,
                 eventPassed = now >= item.state.eventAt ||
                     old != null && old.eventPassed && old.occurrence >= item.state.occurrence,
+                // Без повтора момент не нужен. Повтор только что включили — отсчёт с этой минуты; часы перевели назад — тоже.
+                rangAt = when {
+                    item.reminder.nagMinutes <= 0 -> null
+                    alerts[item.reminder.id] == true -> now
+                    else -> rings[item.reminder.id]?.rangAt?.takeIf { it <= now } ?: now
+                },
             )
         }
         return result

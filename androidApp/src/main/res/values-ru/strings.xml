@@ -56,4 +56,11 @@
     <string name="sound_signal">Настойчивый сигнал</string>
     <string name="sound_silent">Без звука</string>
     <string name="sound_custom">Своя мелодия</string>
+    <string name="notification_arrived">Вы на месте</string>
+    <string name="notification_left">Вы ушли отсюда</string>
+    <string name="share_label">Напомнить в Stickly</string>
+    <string name="voice_prompt">Например: завтра в 9 оплатить интернет</string>
+    <string name="voice_tile">Сказать напоминание</string>
+    <string name="shortcut_speak_short">Сказать</string>
+    <string name="shortcut_speak_long">Сказать напоминание</string>
 </resources>

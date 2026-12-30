@@ -1,5 +1,16 @@
 package com.stickly.app
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import com.stickly.ui.place.PlaceServices
+import com.stickly.ui.voice.VoiceServices
+import com.stickly.ui.photo.PhotoServices
+import com.stickly.ui.photo.PhotoSource
+import com.stickly.ui.calendar.CalendarServices
+import com.stickly.ui.calendar.CalendarLink
+import com.stickly.ui.calendar.PhoneCalendar
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View.MeasureSpec
@@ -75,6 +86,7 @@ class Demo(
     val flowers: String, val call: String, val internet: String, val mum: String, val heat: String, val health: String, val home: String, val work: String,
     val calendar: String, val groups: String, val settings: String, val repeat: String, val month: String, val months: String, val every: String,
     val season: String, val sound: String, val harp: String, val editGroup: String, val save: String,
+    val phrase: String, val phraseTitle: String, val speak: String, val photo: String, val nag: String, val nag10: String, val arrive: String, val connect: String,
 )
 
 private val En = Demo(
@@ -82,18 +94,21 @@ private val En = Demo(
     "Buy food for Biscuit", "Water the plants", "Call with the designer", "Pay for the internet", "Mum’s birthday", "Send heating meter reading",
     "Health", "Home", "Work", "Calendar", "Groups", "Settings", "Repeat", "Month", "Part of the year", "Every month, on day 25, 15 October to 30 April",
     "Time of year", "Sound", "Harp", "Edit group", "Save",
+    "remind me to pay the bill tomorrow at 9", "Pay the bill", "Say it", "Photos", "Keep ringing until done", "Every 10 minutes", "When I arrive", "Connect calendar",
 )
 private val Uk = Demo(
     "uk", "Випити вітаміни", "Прийом у стоматолога", "Взяти знімок. Запис: https://clinic.example/visit/42", "Клініка", "Садова вулиця, 5",
     "Купити корм Барсику", "Полити квіти", "Дзвінок із дизайнером", "Оплатити інтернет", "День народження мами", "Передати показання тепла",
     "Здоров’я", "Дім", "Робота", "Календар", "Групи", "Налаштування", "Повтор", "Місяць", "Частина року", "Щомісяця, 25-го, з 15 жовтня по 30 квітня",
     "Період року", "Звук", "Арфа", "Змінити групу", "Зберегти",
+    "нагадай завтра о дев’ятій сплатити інтернет", "Сплатити інтернет", "Сказати", "Фото", "Дзвонити, доки не виконано", "Кожні 10 хвилин", "Коли прийду", "Підключити календар",
 )
 private val Ru = Demo(
     "ru", "Выпить витамины", "Приём у стоматолога", "Взять снимок. Запись: https://clinic.example/visit/42", "Клиника", "Садовая улица, 5",
     "Купить корм Барсику", "Полить цветы", "Созвон с дизайнером", "Оплатить интернет", "День рождения мамы", "Передать показания тепла",
     "Здоровье", "Дом", "Работа", "Календарь", "Группы", "Настройки", "Повтор", "Месяц", "Часть года", "Каждый месяц, 25-го, с 15 октября по 30 апреля",
     "Период года", "Звук", "Арфа", "Изменить группу", "Сохранить",
+    "напомни завтра в девять оплатить счёт", "Оплатить счёт", "Сказать", "Фото", "Звенеть, пока не выполнено", "Каждые 10 минут", "Когда приду", "Подключить календарь",
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -126,6 +141,67 @@ abstract class LocalizedScreens(private val d: Demo) {
         }
     }
 
+    private val more = object : PlatformBridge by bridge {
+        override val places = object : PlaceServices by FakePlaces() {
+            override val canWatch = true
+            override fun watchAllowed() = true
+        }
+        override val voice = object : VoiceServices {
+            override val available = true
+            override suspend fun listen() = d.phrase
+        }
+        override val photos = object : PhotoServices {
+            override val hasCamera = true
+            override suspend fun pick(source: PhotoSource, limit: Int) = listOf("a", "b")
+            override suspend fun load(name: String, maxSide: Int): ImageBitmap = ImageBitmap(200, 150).also {
+                val paint = Paint().apply { color = if (name == "a") Color(0xFF7FA650) else Color(0xFFB98B5E) }
+                androidx.compose.ui.graphics.Canvas(it).apply { drawRect(0f, 0f, 200f, 150f, paint); drawCircle(Offset(100f, 90f), 46f, Paint().apply { color = Color(0xFFF2E7C9) }) }
+            }
+        }
+        override val calendar = object : CalendarServices {
+            override val link = MutableStateFlow(CalendarLink())
+            override suspend fun connect() = true.also {
+                link.value = CalendarLink(true, listOf(PhoneCalendar(1, "olena@gmail.com", "olena@gmail.com", 0, true), PhoneCalendar(2, d.home, "olena@gmail.com", 0, false)))
+            }
+            override fun disconnect() = Unit
+            override fun select(calendarId: Long, on: Boolean) = Unit
+            override fun export(reminder: Reminder) = true
+        }
+    }
+
+    /** Сказали — разобрали — показали в редакторе, дальше повтор звонка, фото и место. */
+    @Config(qualifiers = "+h1700dp-night")
+    @Test fun newFeatures() {
+        start(platform = more)
+        rule.onNodeWithContentDescription(d.speak).performClick(); settle()
+        rule.onNodeWithText(d.phraseTitle).assertExists()
+        shot("dark_spoken")
+        rule.onNodeWithText(d.photo).performScrollTo().performClick(); settle()
+        rule.onNodeWithText(d.nag).performScrollTo().performClick(); settle()
+        rule.onNodeWithText(d.nag10).performClick(); settle()
+        shot("dark_nag")
+        rule.onNodeWithText(d.save).performClick(); settle()
+        val saved = runBlocking { repo.getAll() }.single { it.title == d.phraseTitle }
+        assertEquals(listOf("a", "b") to 10, saved.photos to saved.nagMinutes)
+        assertEquals(LocalDateTime.parse("2026-12-26T09:00"), saved.next)
+        shot("dark_list_photo")
+    }
+
+    @Config(qualifiers = "+h1000dp-night")
+    @Test fun arriving() {
+        start(platform = more); link = DeepLink.Open(1); settle()
+        rule.onNodeWithText(d.arrive).performScrollTo().performClick(); settle()
+        shot("dark_arrive")
+    }
+
+    @Config(qualifiers = "+h1000dp-night")
+    @Test fun calendarLink() {
+        start(platform = more)
+        rule.onNodeWithContentDescription(d.settings).performClick(); settle()
+        rule.onNodeWithText(d.connect).performScrollTo().performClick(); settle()
+        shot("dark_calendar_link")
+    }
+
     @Before fun resources() = initComposeResources()
 
     private fun item(
@@ -152,12 +228,12 @@ abstract class LocalizedScreens(private val d: Demo) {
         item(8, d.food, "2026-12-27T12:00", ReminderColor.AMBER, 2),
     )
 
-    private fun start(fontScale: Float = 1f) {
+    private fun start(fontScale: Float = 1f, platform: PlatformBridge = bridge) {
         val history = listOf(Completion(50, 2, LocalDateTime.parse("2026-12-22T09:00"), at("2026-12-22T09:12")))
         val service = ReminderService(FakeReminderRepository(reminders, history, folders).also { repo = it }, { }, clock) { zone }
         runBlocking { service.resync() }
         if (fontScale != 1f) { RuntimeEnvironment.setFontScale(fontScale); rule.activityRule.scenario.recreate() }
-        rule.setContent { SticklyApp(service, bridge, link, { link = null }) }
+        rule.setContent { SticklyApp(service, platform, link, { link = null }) }
         await(d.vitamins)
     }
 

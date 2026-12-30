@@ -27,6 +27,13 @@ interface PlaceServices {
     /** Открыть место в приложении карт (маршрут строится там). false — открыть нечем. */
     fun openInMaps(place: Place): Boolean
 
+    /** Умеет ли устройство будить приложение по приходу в место. */
+    val canWatch: Boolean get() = false
+    /** Геолокация разрешена всегда, а не только при открытом приложении. */
+    fun watchAllowed(): Boolean = false
+    /** Попросить её. Перед этим экран обязан объяснить зачем. */
+    suspend fun allowWatch(): Boolean = false
+
     /** Разрешения приложения в настройках системы: после окончательного отказа спросить ещё раз нельзя. */
     fun openPermissions() {}
 }

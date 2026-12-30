@@ -1,5 +1,6 @@
 package com.stickly.ui.list
 
+import com.stickly.ui.format.placeText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -114,6 +115,8 @@ import org.jetbrains.compose.resources.stringResource
 /** Что умеет список; экран сам ничего не меняет. */
 @Stable
 interface ListActions {
+    /** Сказать новое напоминание; null — распознавать нечем. */
+    val onSpeak: (() -> Unit)? get() = null
     fun open(id: Long)
     fun create()
     fun complete(item: ReminderItem)
@@ -158,7 +161,7 @@ private fun MainList(
             HeaderAction(Icons.Rounded.Search, stringResource(Res.string.list_search), onSearch)
             HeaderAction(Icons.Rounded.Settings, stringResource(Res.string.list_settings), actions::settings)
         },
-        floatingActionButton = { SticklyFab(stringResource(Res.string.list_new), actions::create) },
+        floatingActionButton = { SticklyFab(stringResource(Res.string.list_new), actions::create, onSpeak = actions.onSpeak) },
     ) { inner ->
         val side = screenSidePadding()
         LazyColumn(
@@ -270,7 +273,8 @@ private fun LazyItemScope.Card(
         modifier = Modifier.animateItem(),
         notes = item.notes,
         repeatText = item.recurrence?.let { recurrenceText(it, item.startDate) },
-        placeText = item.place?.name,
+        placeText = placeText(item.place, item.placeTrigger),
+        photos = item.photos,
         folderText = item.folderName.takeIf { showFolder },
         missedText = if (item.missed > 0) stringResource(Res.string.list_missed, item.missed) else null,
         onLongClick = { actions.more(item.id) },

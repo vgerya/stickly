@@ -1,5 +1,6 @@
 package com.stickly.ui.calendar
 
+import com.stickly.ui.format.placeText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -264,7 +265,8 @@ private fun OccurrenceCard(
         onClick = { onOpen(reminder.id) },
         notes = reminder.notes,
         repeatText = reminder.recurrence?.let { recurrenceText(it, reminder.startDate) },
-        placeText = reminder.place?.name,
+        placeText = placeText(reminder.place, reminder.placeTrigger),
+        photos = reminder.photos,
         folderText = folderText,
         missedText = if (missed > 0) stringResource(Res.string.calendar_missed, missed) else null,
         onLongClick = { onActions(reminder.id) },

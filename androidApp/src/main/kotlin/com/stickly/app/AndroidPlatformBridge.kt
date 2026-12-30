@@ -16,7 +16,10 @@ import com.stickly.app.widget.HomeWidgets
 import com.stickly.ui.PlatformBridge
 import com.stickly.ui.ReliabilityIssue
 import com.stickly.ui.place.PlaceServices
+import com.stickly.ui.calendar.CalendarServices
+import com.stickly.ui.photo.PhotoServices
 import com.stickly.ui.sound.SoundServices
+import com.stickly.ui.voice.VoiceServices
 
 /**
  * [requestNotifications] показывает системный запрос разрешения и возвращает true,
@@ -41,10 +44,15 @@ class AndroidPlatformBridge(
     }
 
     override val places: PlaceServices by lazy {
-        AndroidPlaceServices(context, (context.applicationContext as SticklyApplication).locationPermission)
+        AndroidPlaceServices(context, app.locationPermission, watch = app.placeWatch, gate = app.gate)
     }
 
     override val sounds: SoundServices get() = (context.applicationContext as SticklyApplication).sounds
+
+    private val app get() = context.applicationContext as SticklyApplication
+    override val photos: PhotoServices get() = app.photos
+    override val voice: VoiceServices get() = app.voice
+    override val calendar: CalendarServices get() = app.calendar
 
     override fun reliabilityIssues(): List<ReliabilityIssue> = buildList {
         if (!notifications.canPost()) add(ReliabilityIssue.NOTIFICATIONS_DISABLED)

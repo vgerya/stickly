@@ -1,5 +1,7 @@
 package com.stickly.ui.settings
 
+import com.stickly.ui.calendar.CalendarLinkSection
+import com.stickly.ui.calendar.CalendarServices
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,7 +66,7 @@ private const val LICENSES_URL = "https://github.com/vgerya/stickly/blob/main/TH
 @Composable
 fun SettingsScreen(
     issues: List<ReliabilityIssue>, version: String?, onFix: (ReliabilityIssue) -> Unit, onBack: () -> Unit,
-    onAddWidget: (() -> Unit)? = null, onChooseLanguage: (() -> Unit)? = null, sounds: SoundServices? = null,
+    onAddWidget: (() -> Unit)? = null, onChooseLanguage: (() -> Unit)? = null, sounds: SoundServices? = null, calendar: CalendarServices? = null,
 ) {
     LargeTitleScaffold(stringResource(Res.string.settings_title), onBack = onBack) { inner ->
         Column(
@@ -99,6 +101,7 @@ fun SettingsScreen(
                     sound, sounds, inherited = null, onSelect = { if (it != null) sounds.setDefault(it) }, onDismiss = { picking = false },
                 )
             }
+            if (calendar != null) CalendarLinkSection(calendar)
             if (onAddWidget != null) {
                 SectionHeader(stringResource(Res.string.settings_widget))
                 Island {

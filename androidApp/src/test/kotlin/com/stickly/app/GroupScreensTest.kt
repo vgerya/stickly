@@ -128,6 +128,8 @@ class GroupScreensTest {
 
     private fun tap(text: String) { rule.onNodeWithText(text).performClick(); rule.waitForIdle() }
     private fun press(description: String) { rule.onNodeWithContentDescription(description).performClick(); rule.waitForIdle() }
+    /** Строка редактора ниже края экрана. */
+    private fun tapBelow(text: String) { rule.onNodeWithText(text).performScrollTo().performClick(); rule.waitForIdle() }
     private fun openGroups(first: String = "Здоровье") { tap("Группы"); await(first) }
     private fun field(description: String) = rule.onNode(hasSetTextAction() and hasContentDescription(description))
     private fun stored(id: Long) = runBlocking { repo.get(id) }
@@ -157,7 +159,7 @@ class GroupScreensTest {
     @Test fun editorRow() {
         start(); link = DeepLink.New(11); await("Сохранить")
         rule.onNode(hasSetTextAction() and hasText("Что не забыть?")).performTextInput("Купить лампочки")
-        tap("Группа"); shot("editor_light")
+        tapBelow("Группа"); shot("editor_light")
         tap("Новая группа"); shot("editor_new_group_light")
     }
     @Test fun moveSheet() { start(); openActions("Выпить витамины"); tap("В группу…"); shot("move_light") }
@@ -268,7 +270,7 @@ class GroupScreensTest {
         start(); link = DeepLink.New(); await("Сохранить")
         rule.onNode(hasSetTextAction() and hasText("Что не забыть?")).performTextInput("Бассейн")
         press("Небесный")
-        tap("Группа"); tap("Новая группа")
+        tapBelow("Группа"); tap("Новая группа")
         field("Название группы").performTextInput("Спорт")
         rule.onNodeWithText("Создать группу").performScrollTo().performClick()
         rule.waitUntil(5_000) { folders().any { it.name == "Спорт" } }
@@ -283,7 +285,7 @@ class GroupScreensTest {
     @Test fun existingNameInEditorSelectsThatGroup() {
         start(); link = DeepLink.New(); await("Сохранить")
         rule.onNode(hasSetTextAction() and hasText("Что не забыть?")).performTextInput("Обои")
-        tap("Группа"); tap("Новая группа")
+        tapBelow("Группа"); tap("Новая группа")
         field("Название группы").performTextInput("ДОМ")
         rule.onNodeWithText("Создать группу").performScrollTo().performClick()
         rule.waitForIdle(); tap("Сохранить")

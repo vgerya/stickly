@@ -1,5 +1,20 @@
 package com.stickly.ui.editor
 
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Alarm
+import com.stickly.core.model.PlaceTrigger
+import com.stickly.core.phrase.Phrase
+import com.stickly.res.phrase_speak
+import com.stickly.res.nag_title
+import com.stickly.res.nag_off
+import com.stickly.res.nag_hint
+import com.stickly.res.nag_minutes
+import com.stickly.res.nag_hour
+import com.stickly.res.place_when_time
+import com.stickly.res.place_when_arrive
+import com.stickly.res.place_when_leave
+import com.stickly.res.place_allow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -167,13 +182,18 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Раскрываемые строки: открыта всегда не больше чем одна. */
-internal enum class EditorSection { DATE, TIME, LEAD, REPEAT, FOLDER, HISTORY }
+internal enum class EditorSection { DATE, TIME, LEAD, NAG, REPEAT, FOLDER, HISTORY }
 
 @Composable
-internal fun NameIsland(form: EditorState, onChange: (EditorState) -> Unit, focusRequester: FocusRequester) {
+internal fun NameIsland(
+    form: EditorState, onChange: (EditorState) -> Unit, focusRequester: FocusRequester,
+    /** Что поняли из набранного; null — нечего предложить. */
+    phrase: Phrase? = null, today: LocalDate = form.date,
+    onSpeak: (() -> Unit)? = null,
+) {
     val focus = LocalFocusManager.current
     Island {
-        PlainField(
+        Row(verticalAlignment = Alignment.CenterVertically) { PlainField(
             form.title,
             { text ->
                 // Enter на клавиатуре — «готово»; перенос из вставленного текста станет пробелом.
@@ -181,13 +201,27 @@ internal fun NameIsland(form: EditorState, onChange: (EditorState) -> Unit, focu
                 else onChange(form.withTitle(text))
             },
             stringResource(Res.string.editor_name_hint), MaterialTheme.typography.headlineSmall,
-            Modifier.focusRequester(focusRequester), ImeAction.Done,
+            Modifier.weight(1f).focusRequester(focusRequester), ImeAction.Done,
+        )
+            if (onSpeak != null) HeaderAction(Icons.Rounded.Mic, stringResource(Res.string.phrase_speak), onSpeak, Modifier.padding(end = SticklySpacing.s))
+        }
+        if (phrase != null) SticklyButton(
+            phraseText(phrase, today), { focus.clearFocus(); onChange(form.withPhrase(phrase)) },
+            Modifier.padding(start = SticklySpacing.l, end = SticklySpacing.l, bottom = SticklySpacing.m), icon = Icons.Rounded.AutoAwesome,
         )
         ColorPicker(
             form.color, { onChange(form.withColor(it)) },
             Modifier.padding(start = SticklySpacing.s, end = SticklySpacing.s, bottom = SticklySpacing.m),
         )
     }
+}
+
+/** «пт, 1 янв, 09:00 · каждый день». */
+@Composable
+private fun phraseText(phrase: Phrase, today: LocalDate): String {
+    val rule = remember(phrase) { EditorState(date = phrase.date, time = phrase.time).withPhrase(phrase).recurrence }
+    val at = shortDate(phrase.date, today) + ", " + timeText(phrase.time)
+    return if (rule == null) at else at + " · " + recurrenceText(rule, phrase.date)
 }
 
 @Composable
@@ -208,7 +242,11 @@ internal fun FolderIsland(
 
 /** [onOpen] == null — точки нет или открыть нечем. */
 @Composable
-internal fun PlaceIsland(place: Place?, onPick: () -> Unit, onRemove: () -> Unit, onOpen: (() -> Unit)?) {
+internal fun PlaceIsland(
+    place: Place?, onPick: () -> Unit, onRemove: () -> Unit, onOpen: (() -> Unit)?,
+    /** null — следить за местом нечем или у места нет точки на карте. */
+    onTrigger: ((PlaceTrigger?) -> Unit)? = null, trigger: PlaceTrigger? = null, triggerText: String? = null, onAllow: (() -> Unit)? = null,
+) {
     Island {
         if (place == null) {
             SettingRow(stringResource(Res.string.place_field), icon = Icons.Rounded.Place, value = stringResource(Res.string.place_add), onClick = onPick)
@@ -221,6 +259,17 @@ internal fun PlaceIsland(place: Place?, onPick: () -> Unit, onRemove: () -> Unit
             )
             if (onOpen != null) HeaderAction(Icons.Rounded.Map, stringResource(Res.string.place_open), onOpen)
             HeaderAction(Icons.Rounded.Close, stringResource(Res.string.place_remove), onRemove, Modifier.padding(end = SticklySpacing.s))
+        }
+        if (onTrigger != null) Column(
+            Modifier.padding(start = SticklySpacing.l, end = SticklySpacing.l, bottom = SticklySpacing.l),
+            verticalArrangement = Arrangement.spacedBy(SticklySpacing.s),
+        ) {
+            SegmentedChoice(
+                listOf(stringResource(Res.string.place_when_time), stringResource(Res.string.place_when_arrive), stringResource(Res.string.place_when_leave)),
+                trigger?.let { it.ordinal + 1 } ?: 0, { onTrigger(PlaceTrigger.entries.getOrNull(it - 1)) },
+            )
+            if (triggerText != null) Hint(triggerText, error = onAllow != null)
+            if (onAllow != null) SticklyButton(stringResource(Res.string.place_allow), onAllow, style = SticklyButtonStyle.SECONDARY)
         }
     }
 }
@@ -364,6 +413,29 @@ internal fun WhenIsland(
             )
         }
     }
+}
+
+/** «Звенеть, пока не выполнено». */
+@Composable
+internal fun NagRow(form: EditorState, expanded: EditorSection?, onToggle: (EditorSection) -> Unit, onChange: (EditorState) -> Unit) {
+    val options = EditorState.NAG_OPTIONS
+    SettingRow(
+        stringResource(Res.string.nag_title), icon = Icons.Rounded.Alarm, value = nagText(form.nagMinutes),
+        onClick = { onToggle(EditorSection.NAG) }, expanded = expanded == EditorSection.NAG,
+        expandedContent = {
+            Reveal {
+                ChipGroup(options.map { nagText(it) }, options.indexOf(form.nagMinutes), { onChange(form.copy(nagMinutes = options[it])) })
+                Hint(stringResource(Res.string.nag_hint))
+            }
+        },
+    )
+}
+
+@Composable
+private fun nagText(minutes: Int): String = when {
+    minutes <= 0 -> stringResource(Res.string.nag_off)
+    minutes == 60 -> stringResource(Res.string.nag_hour)
+    else -> pluralStringResource(Res.plurals.nag_minutes, minutes, minutes)
 }
 
 /** «Другое»: число и единица. */

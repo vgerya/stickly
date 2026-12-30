@@ -6,6 +6,7 @@ import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.Completion
 import com.stickly.core.model.Folder
 import com.stickly.core.model.Place
+import com.stickly.core.model.PlaceTrigger
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
@@ -45,6 +46,8 @@ data class ReminderItem(
     val folderId: Long? = null,
     val folderName: String? = null,
     val place: Place? = null,
+    val placeTrigger: PlaceTrigger? = null,
+    val photos: List<String> = emptyList(),
 )
 
 /** Карточка группы: что висит, что ближайшее и сколько всего. */
@@ -192,6 +195,6 @@ private fun Reminder.toItem(last: Completion?, folder: Folder?, now: Instant, zo
         recurrence = recurrence, startDate = startDate, occurrence = current,
         missed = pinned?.missed ?: 0,
         restore = last.takeIf { current == null },
-        folderId = folder?.id, folderName = folder?.name, place = place,
+        folderId = folder?.id, folderName = folder?.name, place = place, placeTrigger = placeTrigger, photos = photos,
     )
 }

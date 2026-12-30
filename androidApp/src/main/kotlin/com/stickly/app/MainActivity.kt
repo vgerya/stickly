@@ -13,7 +13,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
+import com.stickly.app.platform.ActivityGate
 import com.stickly.app.platform.Intents
+import com.stickly.app.platform.SharedContent
+import com.stickly.ui.photo.MAX_PHOTOS
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.stickly.ui.DeepLink
 import com.stickly.ui.SticklyApp
 
@@ -32,6 +38,12 @@ class MainActivity : ComponentActivity() {
 
     private val sound = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { app.sounds.onAnswer(it.data) }
 
+    private val screen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        app.gate.onAnswer(ActivityGate.Answer(it.resultCode, it.data))
+    }
+
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { app.gate.onPermission() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -43,8 +55,10 @@ class MainActivity : ComponentActivity() {
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
             else -> Intents.deepLink(intent)
         }
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
         app.locationPermission.attach(this) { location.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
         app.sounds.attach(this) { sound.launch(it) }
+        app.gate.attach(this, { screen.launch(it) }, { permissions.launch(it) })
         val bridge = AndroidPlatformBridge(this, ::requestNotifications)
         setContent {
             SticklyApp(app.graph.service, bridge, deepLink, onDeepLinkHandled = ::consumeDeepLink)
@@ -55,15 +69,27 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         Intents.deepLink(intent)?.let { deepLink = it }
+        receive(intent)
+    }
+
+    /** «Поделиться». Копируем в области приложения: доступ к чужим фото живёт, пока жив процесс. */
+    private fun receive(intent: Intent) {
+        val shared = SharedContent.of(intent, packageName) ?: return
+        lifecycleScope.launch {
+            val names = withContext(app.scope.coroutineContext) { app.photos.import(shared.pictures.take(MAX_PHOTOS)) }
+            deepLink = DeepLink.New(draft = shared.draft(names.orEmpty()))
+        }
     }
 
     override fun onStart() {
         super.onStart()
         app.resync()
+        app.refresh()
     }
 
     override fun onDestroy() {
         app.locationPermission.detach(this, forever = isFinishing)
+        app.gate.detach(this, forever = isFinishing)
         app.sounds.detach(this, forever = isFinishing)
         super.onDestroy()
     }

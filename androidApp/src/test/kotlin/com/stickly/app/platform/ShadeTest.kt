@@ -382,7 +382,7 @@ class ShadeTest {
     @Test fun `до приёмников не запускается ничего тяжёлого`() {
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA)
         val providers = info.providers.orEmpty().associate { it.name.substringAfterLast('.') to it.metaData }
-        assertEquals(setOf("AndroidContextProvider", "InitializationProvider", "SoundProvider"), providers.keys)
+        assertEquals(setOf("AndroidContextProvider", "FileProvider", "InitializationProvider", "SoundProvider"), providers.keys)
         assertEquals(
             setOf("androidx.profileinstaller.ProfileInstallerInitializer"), providers["InitializationProvider"]!!.keySet().toSet(),
         )

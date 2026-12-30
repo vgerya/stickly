@@ -30,10 +30,10 @@ class RingStore(context: Context) {
         s.occurrence.toString(), s.snoozedUntil?.toString().orEmpty(), if (s.pinned) "1" else "0",
         if (s.eventPassed) "1" else "0",
         s.missingSince?.toString().orEmpty(), s.schedule,
-    ).joinToString("|")
+    ).joinToString("|") + (s.rangAt?.let { "|$it" } ?: "")
 
     private fun decode(raw: String): RingState? = runCatching {
-        val p = raw.split("|", limit = 6)
+        val p = raw.split("|") // в расписании черты не бывает
         RingState(
             occurrence = LocalDateTime.parse(p[0]),
             snoozedUntil = p[1].ifEmpty { null }?.let(Instant::parse),
@@ -41,6 +41,7 @@ class RingStore(context: Context) {
             eventPassed = p[3] == "1",
             missingSince = p[4].ifEmpty { null }?.let(Instant::parse),
             schedule = p[5],
+            rangAt = p.getOrNull(6)?.let(Instant::parse),
         )
     }.getOrNull()
 }

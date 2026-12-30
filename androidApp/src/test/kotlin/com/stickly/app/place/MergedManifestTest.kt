@@ -18,8 +18,9 @@ class MergedManifestTest {
 
     @Test fun permissions() = assertEquals(
         listOf(
-            "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_NETWORK_STATE", "android.permission.INTERNET",
-            "android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.ACCESS_BACKGROUND_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_NETWORK_STATE", "android.permission.INTERNET",
+            "android.permission.POST_NOTIFICATIONS", "android.permission.READ_CALENDAR", "android.permission.RECEIVE_BOOT_COMPLETED",
             // SCHEDULE_EXACT_ALARM здесь нет: maxSdkVersion=32, а тест идёт на 35.
             "android.permission.USE_EXACT_ALARM", "android.permission.VIBRATE",
             "com.stickly.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
@@ -30,13 +31,13 @@ class MergedManifestTest {
     @Test fun providersAndServices() {
         // Выполняются до любого приёмника и задержали бы возврат уведомления.
         assertEquals(
-            // SoundProvider при старте ничего не делает: только отдаёт файл по запросу системы.
-            listOf("androidx.startup.InitializationProvider", "com.stickly.app.platform.SoundProvider", "org.jetbrains.compose.resources.AndroidContextProvider"),
+            // SoundProvider и FileProvider при старте ничего не делают: только отдают файл по запросу системы.
+            listOf("androidx.core.content.FileProvider", "androidx.startup.InitializationProvider", "com.stickly.app.platform.SoundProvider", "org.jetbrains.compose.resources.AndroidContextProvider"),
             info(PackageManager.GET_PROVIDERS).providers!!.map { it.name }.sorted(),
         )
         assertEquals(
-            listOf("androidx.core.widget.RemoteViewsCompatService"),
-            info(PackageManager.GET_SERVICES).services.orEmpty().map { it.name },
+            listOf("androidx.core.widget.RemoteViewsCompatService", "com.stickly.app.calendar.CalendarJob", "com.stickly.app.platform.VoiceTile"),
+            info(PackageManager.GET_SERVICES).services.orEmpty().map { it.name }.sorted(),
         )
         val startup = app.packageManager.getProviderInfo(
             android.content.ComponentName(app, "androidx.startup.InitializationProvider"), PackageManager.GET_META_DATA,

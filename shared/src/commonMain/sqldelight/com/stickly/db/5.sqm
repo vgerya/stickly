@@ -1,0 +1,8 @@
+-- 1.4.1 → 1.5: повтор звонка, фото, срабатывание по месту, события календаря.
+ALTER TABLE reminder ADD COLUMN nag_minutes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE reminder ADD COLUMN photos TEXT DEFAULT NULL;
+ALTER TABLE reminder ADD COLUMN place_trigger TEXT DEFAULT NULL;
+ALTER TABLE reminder ADD COLUMN origin TEXT DEFAULT NULL;
+CREATE TABLE skipped_event (
+  origin TEXT NOT NULL PRIMARY KEY
+);

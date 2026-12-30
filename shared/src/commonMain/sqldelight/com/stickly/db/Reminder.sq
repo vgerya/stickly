@@ -22,7 +22,12 @@ CREATE TABLE reminder (
   place_address TEXT DEFAULT NULL,
   place_lat REAL DEFAULT NULL,
   place_lon REAL DEFAULT NULL,
-  sound TEXT DEFAULT NULL
+  sound TEXT DEFAULT NULL,
+  nag_minutes INTEGER NOT NULL DEFAULT 0,
+  -- имена файлов через запятую
+  photos TEXT DEFAULT NULL,
+  place_trigger TEXT DEFAULT NULL,
+  origin TEXT DEFAULT NULL
 );
 
 CREATE TABLE completion (
@@ -54,15 +59,16 @@ SELECT EXISTS(SELECT 1 FROM reminder WHERE id = ?);
 
 insertReminder:
 INSERT INTO reminder(id, title, notes, color, start_date, time_of_day, all_day, lead_minutes, recurrence, next_at, snoozed_until, held_through, created_at, folder_id,
-  place_name, place_address, place_lat, place_lon, sound)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+  place_name, place_address, place_lat, place_lon, sound, nag_minutes, photos, place_trigger, origin)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateReminder:
 UPDATE reminder SET
   title = :title, notes = :notes, color = :color, start_date = :start_date, time_of_day = :time_of_day,
   all_day = :all_day, lead_minutes = :lead_minutes, recurrence = :recurrence, next_at = :next_at,
   snoozed_until = :snoozed_until, held_through = :held_through, created_at = :created_at, folder_id = :folder_id,
-  place_name = :place_name, place_address = :place_address, place_lat = :place_lat, place_lon = :place_lon, sound = :sound
+  place_name = :place_name, place_address = :place_address, place_lat = :place_lat, place_lon = :place_lon, sound = :sound,
+  nag_minutes = :nag_minutes, photos = :photos, place_trigger = :place_trigger, origin = :origin
 WHERE id = :id;
 
 hold:

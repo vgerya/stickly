@@ -4,11 +4,13 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.db.SqlDriver
 import com.stickly.core.model.Completion
+import com.stickly.core.calendar.EventOrigin
 import com.stickly.core.model.DeletedFolder
 import com.stickly.core.model.DeletedReminder
 import com.stickly.core.model.Folder
 import com.stickly.core.model.GeoPoint
 import com.stickly.core.model.Place
+import com.stickly.core.model.PlaceTrigger
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
 import com.stickly.core.model.ReminderSound
@@ -48,6 +50,7 @@ internal class SqlReminderRepository(
 ) : ReminderRepository {
     private val q = db.reminderQueries
     private val folders = db.folderQueries
+    private val skipped = db.skippedEventQueries
 
     override fun observeAll(): Flow<List<Reminder>> = q.selectAll(::toReminder).asFlow().mapToList(dispatcher).retryAfterRecovery()
 
@@ -103,6 +106,7 @@ internal class SqlReminderRepository(
         q.selectById(id, ::toReminder).executeAsOneOrNull()?.let { reminder ->
             val history = q.selectHistoryOf(id, ::toCompletion).executeAsList()
             q.deleteReminder(id)
+            EventOrigin.keyOf(reminder)?.let(skipped::skip)
             DeletedReminder(reminder, history)
         }
     }
@@ -111,10 +115,17 @@ internal class SqlReminderRepository(
         val missing = !q.exists(deleted.reminder.id).executeAsOne()
         if (missing) {
             insert(deleted.reminder, deleted.reminder.id)
+            EventOrigin.keyOf(deleted.reminder)?.let(skipped::unskip)
             deleted.history.forEach { insert(it, it.id) }
         }
         missing
     }
+
+    override suspend fun skippedEvents(): Set<String> = read { skipped.selectAll().executeAsList().toSet() }
+
+    override suspend fun dropEvent(id: Long): Unit = transaction { q.deleteReminder(id) }
+
+    override suspend fun forgetSkippedEvents(): Unit = transaction { skipped.forget() }
 
     override fun observeFolders(): Flow<List<Folder>> =
         folders.selectAll(::toFolder).asFlow().mapToList(dispatcher).retryAfterRecovery()
@@ -199,6 +210,7 @@ internal class SqlReminderRepository(
             r.next?.toLocalSeconds(), r.snoozedUntil?.toEpochMilliseconds(), r.heldThrough?.toLocalSeconds(),
             r.createdAt.toEpochMilliseconds(), r.livingFolder(),
             r.place?.name, r.place?.address, r.place?.point?.lat, r.place?.point?.lon, r.sound?.encode(),
+            r.nagMinutes.toLong(), r.photos.joinToString(",").ifEmpty { null }, r.placeTrigger?.name, r.origin,
         )
     }
 
@@ -211,7 +223,8 @@ internal class SqlReminderRepository(
             held_through = r.heldThrough?.toLocalSeconds(), created_at = r.createdAt.toEpochMilliseconds(),
             folder_id = r.livingFolder(),
             place_name = r.place?.name, place_address = r.place?.address,
-            place_lat = r.place?.point?.lat, place_lon = r.place?.point?.lon, sound = r.sound?.encode(), id = r.id,
+            place_lat = r.place?.point?.lat, place_lon = r.place?.point?.lon, sound = r.sound?.encode(), nag_minutes = r.nagMinutes.toLong(),
+            photos = r.photos.joinToString(",").ifEmpty { null }, place_trigger = r.placeTrigger?.name, origin = r.origin, id = r.id,
         )
     }
 
@@ -246,6 +259,7 @@ private fun toReminder(
     id: Long, title: String, notes: String, color: String, startDate: Long, timeOfDay: Long, allDay: Long,
     leadMinutes: Long, recurrence: String?, nextAt: Long?, snoozedUntil: Long?, heldThrough: Long?, createdAt: Long,
     folderId: Long?, placeName: String?, placeAddress: String?, placeLat: Double?, placeLon: Double?, sound: String?,
+    nagMinutes: Long, photos: String?, placeTrigger: String?, origin: String?,
 ) = Reminder(
     id = id,
     title = title,
@@ -265,6 +279,10 @@ private fun toReminder(
         Place(name, placeAddress.orEmpty(), if (placeLat != null && placeLon != null) GeoPoint(placeLat, placeLon) else null)
     },
     sound = ReminderSound.decode(sound),
+    nagMinutes = nagMinutes.toInt(),
+    photos = photos?.split(',').orEmpty(),
+    placeTrigger = PlaceTrigger.entries.firstOrNull { it.name == placeTrigger },
+    origin = origin,
 )
 
 private fun toCompletion(

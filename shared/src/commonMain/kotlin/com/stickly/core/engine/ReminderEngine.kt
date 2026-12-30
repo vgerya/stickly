@@ -76,6 +76,8 @@ object ReminderEngine {
             leadMinutes = reminder.leadMinutes.coerceAtLeast(0),
             createdAt = previous?.createdAt ?: reminder.createdAt,
             place = Place.clean(reminder.place),
+            placeTrigger = reminder.placeTrigger.takeIf { Place.clean(reminder.place)?.point != null },
+            nagMinutes = reminder.nagMinutes.coerceAtLeast(0),
             next = null,
             snoozedUntil = null,
             heldThrough = null,
@@ -176,6 +178,17 @@ object ReminderEngine {
      */
     fun hold(reminder: Reminder, now: Instant, zone: TimeZone): Reminder =
         pinned(reminder, now, zone)?.let { reminder.copy(heldThrough = it.occurrence) } ?: reminder
+
+    /** Ждёт ли напоминание прихода или ухода: у повторяющегося — только в его день. */
+    fun awaitsPlace(reminder: Reminder, now: Instant, zone: TimeZone): Boolean {
+        val next = reminder.next ?: return false
+        if (reminder.placeTrigger == null || reminder.place?.point == null || reminder.snoozedUntil != null) return false
+        return !isPinned(reminder, now, zone) && (reminder.recurrence == null || next.date <= now.toLocalDateTime(zone).date)
+    }
+
+    /** Человек пришёл или ушёл: повесить, не дожидаясь срока. */
+    fun reachPlace(reminder: Reminder, now: Instant, zone: TimeZone): Reminder =
+        if (awaitsPlace(reminder, now, zone)) reminder.copy(heldThrough = reminder.next) else reminder
 
     /** Когда состояние напоминания изменится само: закрепится, наступит событие или следующее повторение. */
     fun nextChange(reminder: Reminder, now: Instant, zone: TimeZone): Instant? {

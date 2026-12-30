@@ -8,6 +8,9 @@ import kotlinx.datetime.LocalTime
 /** Цвет-метка. Порядок и имена стабильны: имя хранится в БД. */
 enum class ReminderColor { CORAL, AMBER, LIME, MINT, SKY, INDIGO, VIOLET, GRAPHITE }
 
+/** Имена хранятся в БД. */
+enum class PlaceTrigger { ARRIVE, LEAVE }
+
 /**
  * Напоминание. Дата и время «плавающие» (местные): 9:00 остаётся 9:00 в любом часовом поясе.
  *
@@ -42,6 +45,14 @@ data class Reminder(
     val place: Place? = null,
     /** Чем звенеть; null — как в настройках. */
     val sound: ReminderSound? = null,
+    /** Пока висит, звенеть снова каждые столько минут; 0 — один раз. */
+    val nagMinutes: Int = 0,
+    /** Имена файлов с фотографиями, скопированных в приложение. */
+    val photos: List<String> = emptyList(),
+    /** Повесить раньше срока, когда человек придёт в [place] или уйдёт оттуда. Срок остаётся страховкой. */
+    val placeTrigger: PlaceTrigger? = null,
+    /** Откуда взялось, см. [com.stickly.core.calendar.EventOrigin]; null — создано в Stickly. */
+    val origin: String? = null,
 )
 
 /**

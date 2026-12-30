@@ -1,5 +1,20 @@
 package com.stickly.ui.editor
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.stickly.core.phrase.PhraseParser
+import com.stickly.ui.NewDraft
+import com.stickly.ui.photo.PhotoServices
+import com.stickly.ui.photo.PhotosIsland
+import com.stickly.ui.voice.VoiceServices
+import com.stickly.ui.components.IslandDivider
+import com.stickly.ui.format.shortDate
+import com.stickly.res.place_not_allowed
+import com.stickly.res.place_deadline
+import com.stickly.res.place_access_title
+import com.stickly.res.place_access_text
+import com.stickly.res.place_access_continue
+import com.stickly.res.place_access_later
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -128,6 +143,10 @@ fun EditorScreen(
     places: PlaceServices? = null,
     /** null — платформа звуков не выбирает. */
     sounds: SoundServices? = null,
+    photos: PhotoServices? = null,
+    voice: VoiceServices? = null,
+    /** С чем открыли новое: присланное из другого приложения или просьба сразу слушать. */
+    shared: NewDraft? = null,
 ) {
     val now by rememberNow(service)
     val zone = service.timeZone()
@@ -138,7 +157,25 @@ fun EditorScreen(
     var baseline by rememberSaveable(reminderId, stateSaver = DraftSaver) {
         mutableStateOf(if (isNew) EditorState.new(service.now(), zone, initialDate) else null)
     }
-    var draft by rememberSaveable(reminderId, stateSaver = DraftSaver) { mutableStateOf(baseline) }
+    var draft by rememberSaveable(reminderId, stateSaver = DraftSaver) {
+        mutableStateOf(
+            if (shared == null) baseline
+            else baseline?.withText(shared.text, service.now().toLocalDateTime(zone))?.withNotes(shared.notes)?.copy(photos = shared.photos),
+        )
+    }
+    val scope = rememberCoroutineScope()
+    fun speak() {
+        focus.clearFocus()
+        scope.launch {
+            val said = voice?.listen() ?: return@launch
+            // Уже набранное название не теряем, если сказали только дату: «завтра в девять».
+            val base = draft ?: return@launch
+            val phrase = PhraseParser.parse(said, service.now().toLocalDateTime(zone))
+            draft = if (phrase != null && phrase.title.isEmpty()) base.withPhrase(phrase.copy(title = base.title)) else base.withText(said, service.now().toLocalDateTime(zone))
+        }
+    }
+    var listened by rememberSaveable(reminderId) { mutableStateOf(shared?.listen != true) }
+    LaunchedEffect(Unit) { if (!listened) { listened = true; speak() } }
     LaunchedEffect(reminderId) {
         if (reminderId != null && draft == null) {
             val stored = service.get(reminderId)
@@ -212,6 +249,8 @@ fun EditorScreen(
         return
     }
 
+    // Объяснение перед запросом геолокации «Всегда»: без него Android и магазин вправе отказать.
+    var asking by remember { mutableStateOf(false) }
     var pickingSound by rememberSaveable(reminderId) { mutableStateOf(false) }
     val pinned = stored != null && ReminderEngine.isPinned(stored, now, zone)
     val noMaps = stringResource(Res.string.place_no_maps)
@@ -241,7 +280,7 @@ fun EditorScreen(
         val nameFocus = remember { FocusRequester() }
         var focused by rememberSaveable { mutableStateOf(!isNew) }
         LaunchedEffect(Unit) {
-            if (!focused) { focused = true; nameFocus.requestFocus() }
+            if (!focused && shared == null) { focused = true; nameFocus.requestFocus() }
         }
         val update: (EditorState) -> Unit = { draft = it }
         val toggle: (EditorSection) -> Unit = {
@@ -253,30 +292,49 @@ fun EditorScreen(
                 Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = SticklySpacing.screen).padding(bottom = SticklySpacing.l),
                 verticalArrangement = Arrangement.spacedBy(SticklySpacing.m),
             ) {
-                NameIsland(form, update, nameFocus)
+                val today = now.toLocalDateTime(zone)
+                val phrase = remember(form.title, today.date, isNew) { if (isNew) PhraseParser.parse(form.title, today)?.takeIf { it.title.isNotEmpty() } else null }
+                NameIsland(form, update, nameFocus, phrase, today.date, onSpeak = if (isNew && voice?.available == true) ::speak else null)
                 if (isNew) QuickTimes(form, now.toLocalDateTime(zone)) { update(form.withQuick(it, service.now(), zone)) }
                 WhenIsland(form, baseline ?: form, stored, isNew, now, zone, expanded, toggle, update)
                 RepeatIsland(form, now.toLocalDateTime(zone).date, expanded, toggle, update)
-                if (sounds != null) {
-                    val default by sounds.default.collectAsState()
-                    Island {
+                Island {
+                    NagRow(form, expanded, toggle, update)
+                    if (sounds != null) {
+                        val default by sounds.default.collectAsState()
+                        IslandDivider()
                         SettingRow(
                             stringResource(Res.string.sound_title), icon = Icons.Rounded.MusicNote, value = soundName(form.sound ?: folders?.find { it.id == form.folderId }?.sound ?: default),
                             onClick = { focus.clearFocus(); pickingSound = true },
                         )
                     }
                 }
+                val watch = places?.takeIf { it.canWatch && form.place?.point != null }
+                val allowed = remember(form.placeTrigger, asking, now) { watch?.watchAllowed() == true }
                 PlaceIsland(
                     form.place,
                     onPick = { focus.clearFocus(); pickingPlace = true },
-                    onRemove = { update(form.copy(place = null)) },
+                    onRemove = { update(form.copy(place = null, placeTrigger = null)) },
                     onOpen = form.place?.takeIf { it.point != null && places != null }?.let { place ->
                         { if (places?.openInMaps(place) == false) onMessage(noMaps) }
                     },
+                    trigger = form.placeTrigger,
+                    onTrigger = if (watch == null) null else ({ value ->
+                        val start = baseline
+                        update(form.withPlaceTrigger(value, isNew && start != null && form.date == start.date && form.time == start.time, today.date))
+                        if (value != null && !watch.watchAllowed()) asking = true
+                    }),
+                    triggerText = when {
+                        form.placeTrigger == null -> null
+                        !allowed -> stringResource(Res.string.place_not_allowed)
+                        else -> stringResource(Res.string.place_deadline, shortDate(form.date, today.date) + ", " + timeText(form.time))
+                    },
+                    onAllow = if (form.placeTrigger != null && !allowed) ({ asking = true }) else null,
                 )
                 // Группа создаётся, пока экран живёт дальше, поэтому выбор применяем к текущему черновику, а не к прежнему.
                 FolderIsland(form, folders.orEmpty(), expanded, toggle, { folder -> draft = draft?.withFolder(folder) }, onCreateFolder)
                 NotesIsland(form, update)
+                if (photos != null) PhotosIsland(photos, form.photos, { change -> draft = draft?.let { it.copy(photos = change(it.photos)) } }, onMessage)
                 val records = history?.filter { it.reminderId == reminderId }.orEmpty()
                 if (records.isNotEmpty()) HistoryIsland(records, form.allDay, now.toLocalDateTime(zone).date, expanded, toggle, vm::restore)
             }
@@ -288,6 +346,10 @@ fun EditorScreen(
         inherited = folders?.find { it.id == draft?.folderId }?.let { f -> f.sound?.let { InheritedSound(it, f.name) } }
             ?: InheritedSound(sounds.default.collectAsState().value),
         onSelect = { draft = draft?.copy(sound = it) }, onDismiss = { pickingSound = false },
+    )
+    if (asking && places != null) PlaceAccessDialog(
+        onContinue = { asking = false; scope.launch { if (!places.allowWatch()) places.openPermissions() } },
+        onDismiss = { asking = false },
     )
     if (leaving) LeaveDialog(
         canSave = draft?.canSave == true,
@@ -381,3 +443,12 @@ private suspend fun savedMessage(service: ReminderService, saved: Reminder?): St
         }
     }
 }
+
+@Composable
+private fun PlaceAccessDialog(onContinue: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(Res.string.place_access_title)) },
+    text = { Text(stringResource(Res.string.place_access_text)) },
+    confirmButton = { SticklyButton(stringResource(Res.string.place_access_continue), onContinue) },
+    dismissButton = { SticklyButton(stringResource(Res.string.place_access_later), onDismiss, style = SticklyButtonStyle.TEXT) },
+)

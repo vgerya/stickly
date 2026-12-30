@@ -1,5 +1,9 @@
 package com.stickly.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.stickly.ui.photo.LocalPhotos
+import com.stickly.res.actions_export_none
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -91,6 +95,9 @@ import com.stickly.ui.list.ListScreen
 import com.stickly.ui.list.ReminderItem
 import com.stickly.ui.list.ReminderListState
 import com.stickly.ui.place.PlaceServices
+import com.stickly.ui.calendar.CalendarServices
+import com.stickly.ui.photo.PhotoServices
+import com.stickly.ui.voice.VoiceServices
 import com.stickly.ui.sound.SoundServices
 import com.stickly.ui.settings.OnboardingScreen
 import com.stickly.ui.settings.SettingsScreen
@@ -122,15 +129,22 @@ interface PlatformBridge {
 
     /** Выбор звука; null — звенит как решит система. */
     val sounds: SoundServices? get() = null
+
+    val photos: PhotoServices? get() = null
+    val voice: VoiceServices? get() = null
+    val calendar: CalendarServices? get() = null
 }
 enum class ReliabilityIssue { NOTIFICATIONS_DISABLED, EXACT_ALARMS_DISABLED, BATTERY_RESTRICTED }
+
+/** С чем открыть новое напоминание: «Поделиться» из другого приложения или голос. */
+data class NewDraft(val text: String = "", val notes: String = "", val photos: List<String> = emptyList(), val listen: Boolean = false)
 
 /** Куда открыть приложение извне (тап по уведомлению, ярлык). */
 sealed interface DeepLink {
     data class Open(val reminderId: Long) : DeepLink
     data class Snooze(val reminderId: Long) : DeepLink
     /** [folderId] — сразу в этой группе; такой уже нет — без группы. */
-    data class New(val folderId: Long? = null) : DeepLink
+    data class New(val folderId: Long? = null, val draft: NewDraft? = null) : DeepLink
 }
 
 @Composable
@@ -165,7 +179,7 @@ fun SticklyApp(
         handled()
     }
 
-    Box(
+    CompositionLocalProvider(LocalPhotos provides bridge.photos) { Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
@@ -174,7 +188,7 @@ fun SticklyApp(
         } else {
             Screens(service, bridge, vm, nav, list, issues, saved, close)
         }
-    }
+    } }
 }
 
 private suspend fun openDeepLink(link: DeepLink, service: ReminderService, nav: Navigator, vm: AppViewModel, close: (Int) -> Unit) {
@@ -185,7 +199,7 @@ private suspend fun openDeepLink(link: DeepLink, service: ReminderService, nav: 
         nav.tab = Tab.LIST
     }
     when (link) {
-        is DeepLink.New -> { nav.sheet = null; nav.openNewFromLink(link.folderId)?.let(close) }
+        is DeepLink.New -> { nav.sheet = null; nav.openNewFromLink(link.folderId, link.draft)?.let(close) }
         is DeepLink.Open -> if (service.get(link.reminderId) != null) {
             nav.sheet = null
             nav.openEditor(link.reminderId)
@@ -229,7 +243,7 @@ private fun Screens(
                 when (top) {
                     is Overlay.Settings -> SettingsScreen(
                         issues, bridge.appVersion, bridge::fix, { close(top.key) }, onAddWidget = if (bridge.canAddWidget) ({ bridge.addWidget() }) else null,
-                        onChooseLanguage = if (bridge.canChooseLanguage) bridge::chooseLanguage else null, sounds = bridge.sounds,
+                        onChooseLanguage = if (bridge.canChooseLanguage) bridge::chooseLanguage else null, sounds = bridge.sounds, calendar = bridge.calendar,
                     )
                     is Overlay.Group -> GroupScreen(
                         list, top.folderId, listActions(vm, nav, bridge, top.folderId),
@@ -250,6 +264,7 @@ private fun Screens(
                         initialFolderId = top.folderId,
                         onDirtyChange = { nav.reportDirty(top.key, it) },
                         places = bridge.places, sounds = bridge.sounds,
+                        photos = bridge.photos, voice = bridge.voice, shared = nav.draftOf(top.key),
                     )
                 }
             }
@@ -259,7 +274,7 @@ private fun Screens(
         val gap = when (top) { null -> 80.dp; is Overlay.Editor -> 72.dp; is Overlay.Settings -> 0.dp; is Overlay.Group -> 80.dp }
         AppSnackbar(vm, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.ime.union(bottom).only(WindowInsetsSides.Bottom)).padding(bottom = gap))
     }
-    Sheets(service, vm, nav, list, bridge.places, bridge.sounds, close)
+    Sheets(service, vm, nav, list, bridge.places, bridge.sounds, bridge.calendar, close)
 }
 
 /** Действия карточек одинаковы в «Списке» и в группе; [folderId] — куда попадёт созданное отсюда. */
@@ -268,6 +283,7 @@ private fun listActions(vm: AppViewModel, nav: Navigator, bridge: PlatformBridge
     remember(vm, nav, bridge, folderId) {
         object : ListActions {
             override fun open(id: Long) = nav.openEditor(id)
+            override val onSpeak: (() -> Unit)? = if (bridge.voice?.available == true) ({ nav.openEditor(null, folderId = folderId, draft = NewDraft(listen = true)) }) else null
             override fun create() = nav.openEditor(null, folderId = folderId)
             override fun complete(item: ReminderItem) = vm.complete(item.id, item.occurrence)
             override fun snooze(id: Long) { nav.sheet = Sheet(Sheet.Kind.SNOOZE, id) }
@@ -321,13 +337,15 @@ private fun Tabs(
 }
 
 @Composable
-private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?, places: PlaceServices?, sounds: SoundServices?, closeScreen: (Int) -> Unit) {
+private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?, places: PlaceServices?, sounds: SoundServices?, calendar: CalendarServices?, closeScreen: (Int) -> Unit) {
     val sheet = nav.sheet ?: return
     if (sheet.kind == Sheet.Kind.GROUP_NEW || sheet.kind == Sheet.Kind.GROUP_EDIT || sheet.kind == Sheet.Kind.GROUP_ADD) {
         GroupSheets(sheet, vm, nav, list, sounds)
         return
     }
     val noMaps = stringResource(Res.string.place_no_maps)
+    val noCalendar = stringResource(Res.string.actions_export_none)
+    val scope = rememberCoroutineScope()
     // Снимок на момент открытия: пока лист уезжает, напоминание уже может стать другим или исчезнуть.
     var shown by remember(sheet) { mutableStateOf<ReminderItem?>(null) }
     val item = shown ?: list?.find(sheet.targetId)?.also { shown = it }
@@ -356,6 +374,9 @@ private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, l
             onDelete = { vm.delete(item.id) },
             onOpenPlace = item.place?.takeIf { it.point != null && places != null }?.let { place ->
                 { if (places?.openInMaps(place) == false) vm.post(AppMessage.Text(noMaps)) }
+            },
+            onExport = calendar?.takeIf { item.occurrence != null }?.let { target ->
+                { scope.launch { service.get(item.id)?.let { if (!target.export(it)) vm.post(AppMessage.Text(noCalendar)) } } }
             },
         )
         Sheet.Kind.MOVE -> MoveSheet(

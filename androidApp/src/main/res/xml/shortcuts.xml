@@ -11,4 +11,15 @@
             android:targetClass="com.stickly.app.MainActivity"
             android:targetPackage="com.stickly.app" />
     </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_mic"
+        android:shortcutId="speak_reminder"
+        android:shortcutLongLabel="@string/shortcut_speak_long"
+        android:shortcutShortLabel="@string/shortcut_speak_short">
+        <intent
+            android:action="com.stickly.app.action.SPEAK"
+            android:targetClass="com.stickly.app.MainActivity"
+            android:targetPackage="com.stickly.app" />
+    </shortcut>
 </shortcuts>

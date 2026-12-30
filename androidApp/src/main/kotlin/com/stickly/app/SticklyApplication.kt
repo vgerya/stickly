@@ -4,7 +4,12 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import android.util.Log
+import com.stickly.app.calendar.AndroidCalendarServices
+import com.stickly.app.photo.AndroidPhotoServices
 import com.stickly.app.place.LocationPermission
+import com.stickly.app.place.PlaceWatch
+import com.stickly.app.platform.ActivityGate
+import com.stickly.app.voice.AndroidVoiceServices
 import com.stickly.app.platform.AndroidReminderPlatform
 import com.stickly.app.platform.NotificationActions
 import com.stickly.app.platform.WakeScheduler
@@ -49,6 +54,13 @@ open class SticklyApplication : Application() {
     /** Общий звук и выбор мелодии. Смена звука переводит висящее на новый канал, молча. */
     val sounds by lazy { AndroidSoundServices(this) { resync() } }
 
+    /** Системные экраны и разрешения, ответ которых переживает пересоздание нашего экрана. */
+    val gate by lazy { ActivityGate(this) }
+    val photos by lazy { AndroidPhotoServices(this, gate) }
+    val voice by lazy { AndroidVoiceServices(this, gate) }
+    val calendar by lazy { AndroidCalendarServices(this, gate, scope, { graph.service }) }
+    val placeWatch by lazy { PlaceWatch(this) }
+
     private var language: String? = null
 
     override fun onCreate() {
@@ -68,7 +80,7 @@ open class SticklyApplication : Application() {
     protected open fun createGraph(): AppGraph {
         val repository = createRepository(this)
         val offers = UndoOffers()
-        val platform = AndroidReminderPlatform(this, widgets = HomeWidgets(this, offers, repository::getFolders))
+        val platform = AndroidReminderPlatform(this, widgets = HomeWidgets(this, offers, repository::getFolders), places = placeWatch)
         return AppGraph(ReminderService(repository, platform), platform, offers)
     }
 
@@ -83,6 +95,18 @@ open class SticklyApplication : Application() {
             } catch (e: Exception) {
                 Log.e(TAG, "Не удалось синхронизировать шторку", e)
                 watch()
+            }
+        }
+    }
+
+    /** Приложение открыли: забрать изменения календаря и убрать ничьи фотографии. */
+    fun refresh() {
+        scope.launch {
+            try {
+                calendar.sync()
+                photos.store.clean(graph.service.reminders.first().flatMapTo(HashSet()) { it.photos })
+            } catch (e: Exception) {
+                Log.e(TAG, "Не удалось обновить данные", e)
             }
         }
     }

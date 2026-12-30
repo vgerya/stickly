@@ -1,5 +1,9 @@
 package com.stickly.ui.format
 
+import com.stickly.core.model.Place
+import com.stickly.core.model.PlaceTrigger
+import com.stickly.res.place_text_arrive
+import com.stickly.res.place_text_leave
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.stickly.res.Res
@@ -77,6 +81,14 @@ private fun durationText(minutes: Long): String {
 }
 
 /** «5 ч 35 мин назад», «Через 20 мин», «Только что» — по местным часам, как и сами напоминания. */
+/** «Магазин» или «Когда приду: Магазин». */
+@Composable
+fun placeText(place: Place?, trigger: PlaceTrigger?): String? = when (trigger) {
+    null -> place?.name
+    PlaceTrigger.ARRIVE -> place?.let { stringResource(Res.string.place_text_arrive, it.name) }
+    PlaceTrigger.LEAVE -> place?.let { stringResource(Res.string.place_text_leave, it.name) }
+}
+
 @Composable
 fun relativeText(at: LocalDateTime, now: LocalDateTime): String {
     fun LocalDateTime.minutes() = date.toEpochDays() * 24 * 60 + hour * 60 + minute

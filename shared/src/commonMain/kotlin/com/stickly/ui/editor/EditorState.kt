@@ -6,12 +6,16 @@ import com.stickly.core.model.Frequency
 import com.stickly.core.model.GeoPoint
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Place
+import com.stickly.core.model.PlaceTrigger
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.RecurrenceEnd
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
 import com.stickly.core.model.ReminderSound
 import com.stickly.core.model.Season
+import com.stickly.core.phrase.Phrase
+import com.stickly.core.phrase.PhraseParser
+import com.stickly.core.phrase.PhraseRepeat
 import com.stickly.core.recurrence.OccurrenceCalculator
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -87,6 +91,10 @@ data class EditorState(
     val season: Season? = null,
     /** null — как в настройках. */
     val sound: ReminderSound? = null,
+    /** 0 — звенеть один раз. */
+    val nagMinutes: Int = 0,
+    val photos: List<String> = emptyList(),
+    val placeTrigger: PlaceTrigger? = null,
 ) {
     val canSave: Boolean get() = title.isNotBlank() && !seasonEmpty
 
@@ -96,6 +104,36 @@ data class EditorState(
     /** Например, раз в полгода с июня — в период «сентябрь–апрель» попадёт только декабрь, а «январь–апрель» пуст. */
     val seasonEmpty: Boolean
         get() = rule(RecurrenceEnd.Never)?.let { it.season != null && OccurrenceCalculator.firstOnOrAfter(date, it, date) == null } ?: false
+
+    /** Разобранная фраза: дата, время и повтор вместо выбранных раньше. */
+    fun withPhrase(phrase: Phrase): EditorState {
+        val moved = copy(
+            time = phrase.time, date = phrase.date, allDay = false, quick = null,
+            weekDays = phrase.weekDays.ifEmpty { setOf(phrase.date.dayOfWeek) },
+        ).withTitle(phrase.title)
+        val kind = when (phrase.repeat) {
+            null -> return moved.copy(repeat = RepeatKind.NONE)
+            PhraseRepeat.DAILY -> RepeatKind.DAILY
+            PhraseRepeat.WEEKLY -> RepeatKind.WEEKLY
+            PhraseRepeat.MONTHLY -> RepeatKind.MONTHLY
+            PhraseRepeat.YEARLY -> RepeatKind.YEARLY
+        }
+        return moved.copy(repeat = kind, interval = phrase.interval.coerceIn(INTERVAL_RANGE), monthly = MonthlyChoice.DAY_OF_MONTH, end = EndKind.NEVER)
+    }
+
+    /** Присланное из другого приложения или сказанное вслух. */
+    fun withText(text: String, now: LocalDateTime): EditorState {
+        val phrase = PhraseParser.parse(text, now)?.takeIf { it.title.isNotEmpty() }
+        return if (phrase != null) withPhrase(phrase) else withTitle(PhraseParser.stripCommand(text))
+    }
+
+    /** Срок здесь — страховка. Если его не трогали, отодвигаем на неделю: иначе он сработал бы раньше прихода. */
+    fun withPlaceTrigger(value: PlaceTrigger?, untouched: Boolean, today: LocalDate): EditorState {
+        val next = copy(placeTrigger = value)
+        return if (value != null && placeTrigger == null && untouched && repeat == RepeatKind.NONE) {
+            next.moveTo(today.plus(7, DateTimeUnit.DAY)).copy(time = MORNING, quick = null)
+        } else next
+    }
 
     fun withTitle(text: String) = copy(title = text.replace('\n', ' ').limited(MAX_TITLE))
     fun withNotes(text: String) = copy(notes = text.limited(MAX_NOTES))
@@ -229,6 +267,10 @@ data class EditorState(
             folderId = folderId,
             place = place,
             sound = sound,
+            nagMinutes = nagMinutes,
+            photos = photos,
+            placeTrigger = placeTrigger.takeIf { place?.point != null },
+            origin = original?.origin,
         )
     }
 
@@ -248,7 +290,7 @@ data class EditorState(
         place?.name.orEmpty(), place?.address.orEmpty(), place?.point?.lat?.toString().orEmpty(), place?.point?.lon?.toString().orEmpty(),
         seasonal.toString(), season?.from?.toString().orEmpty(), season?.to?.toString().orEmpty(),
         season?.fromDay?.toString().orEmpty(), season?.toDay?.toString().orEmpty(),
-        sound?.encode().orEmpty(),
+        sound?.encode().orEmpty(), nagMinutes.toString(), photos.joinToString(","), placeTrigger?.name.orEmpty(),
     )
 
     companion object {
@@ -258,6 +300,7 @@ data class EditorState(
         val INTERVAL_RANGE = 1..99
         val COUNT_RANGE = 1..999
         val LEAD_OPTIONS = listOf(0, 10, 30, 60, 24 * 60)
+        val NAG_OPTIONS = listOf(0, 5, 10, 15, 30, 60)
         private val MORNING = LocalTime(9, 0)
         private val EVENING = LocalTime(19, 0)
         private val EPOCH = Instant.fromEpochSeconds(0)
@@ -281,6 +324,7 @@ data class EditorState(
                 title = reminder.title, notes = reminder.notes, color = reminder.color,
                 date = start, time = reminder.time, allDay = reminder.allDay, leadMinutes = reminder.leadMinutes,
                 folderId = reminder.folderId, colorChosen = true, place = reminder.place, sound = reminder.sound,
+                nagMinutes = reminder.nagMinutes, photos = reminder.photos, placeTrigger = reminder.placeTrigger,
             )
             return when (val r = reminder.recurrence) {
                 null -> base
@@ -336,6 +380,9 @@ data class EditorState(
                     }
                 },
                 sound = ReminderSound.decode(parts.getOrNull(27)),
+                nagMinutes = parts.getOrNull(28)?.toIntOrNull() ?: 0,
+                photos = parts.getOrNull(29)?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
+                placeTrigger = PlaceTrigger.entries.firstOrNull { it.name == parts.getOrNull(30) },
             )
         } catch (_: IllegalArgumentException) { null } catch (_: IndexOutOfBoundsException) { null }
     }

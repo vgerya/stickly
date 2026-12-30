@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- База лежит в device-protected storage. Служебные prefs («уже звенело») не переносим. -->
+<!-- База лежит в device-protected storage. Служебные prefs («уже звенело») не переносим.
+     Фото и мелодии — только при переносе с телефона на телефон: облачная копия ограничена 25 МБ, и с ними пропала бы вся. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="device_database" path="." />
@@ -10,6 +11,8 @@
     <device-transfer>
         <include domain="device_database" path="." />
         <include domain="device_sharedpref" path="stickly_widgets.xml" />
+        <include domain="device_file" path="photos" />
+        <include domain="device_file" path="sounds" />
         <exclude domain="device_database" path="stickly.db.corrupt" />
         <exclude domain="device_database" path="stickly.db.tmp" />
     </device-transfer>

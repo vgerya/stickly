@@ -4,11 +4,15 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.stickly.app.place.PlaceWatch
+import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.engine.ReminderPlatform
 import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderSound
 import com.stickly.core.shade.PinnedItem
+import com.stickly.core.shade.RingState
+import com.stickly.core.shade.ShadePlan
 import com.stickly.core.shade.ShadePlanner
 import com.stickly.core.shade.ShadeSnapshot
 import java.util.concurrent.ConcurrentHashMap
@@ -37,6 +41,7 @@ class AndroidReminderPlatform(
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val widgets: Widgets? = null,
+    private val places: PlaceWatch? = null,
 ) : ReminderPlatform {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val notifications = ReminderNotifications(context)
@@ -71,22 +76,28 @@ class AndroidReminderPlatform(
         try {
             val snapshot = ShadeSnapshot.of(reminders, now, zone) { id, e ->
                 Log.e(TAG, "Не удалось рассчитать напоминание $id", e)
-            }.let { s -> s.copy(pinned = s.pinned.map { it.copy(groupSound = groupSounds[it.reminder.folderId]) }) }
+            }.let { s -> s.copy(pinned = s.pinned.map { with(it.reminder) {
+                it.copy(groupSound = groupSounds[folderId], early = placeTrigger != null && heldThrough != null && it.state.eventAt > now)
+            } }) }
             val stale = shown?.let { quietly("узнать срок виджета") { it.staleAt(now, zone) } }
+            val canPost = notifications.canPost()
+            val oldRings = rings.load()
+            val plan = ShadePlanner.plan(reminders, snapshot, oldRings, now, MAX_VISIBLE)
             // Сначала будильник: что бы ни случилось со шторкой, следующее пробуждение уже назначено.
             val alarmFailure = runCatching {
                 wakes.schedule(
-                    listOfNotNull(snapshot.nextWake, stale).minOrNull(), now,
+                    listOfNotNull(snapshot.nextWake, stale, plan.nextNag.takeIf { canPost }).minOrNull(), now,
                     hanging = snapshot.pinned.isNotEmpty() || snapshot.unresolved.isNotEmpty(),
                 )
             }.exceptionOrNull()
-            if (notifications.canPost()) updateShade(reminders, snapshot, now)
+            if (canPost) updateShade(plan, oldRings, snapshot)
             if (alarmFailure != null) throw alarmFailure
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             syncFailed(e)
         }
+        if (places != null) quietly("обновить геозоны") { places.update(reminders.filter { ReminderEngine.awaitsPlace(it, now, zone) }) }
         // Строго после шторки: возврат уведомления не ждёт виджет.
         if (shown != null) quietly("обновить виджет") { shown.update(reminders, now, zone) }
         Unit
@@ -102,10 +113,8 @@ class AndroidReminderPlatform(
     }
 
     private suspend fun updateShade(
-        reminders: List<Reminder>, snapshot: ShadeSnapshot, now: Instant,
+        plan: ShadePlan, oldRings: Map<Long, RingState>, snapshot: ShadeSnapshot,
     ) {
-        val oldRings = rings.load()
-        val plan = ShadePlanner.plan(reminders, snapshot, oldRings, now, MAX_VISIBLE)
         // Сверяемся с тем, что в шторке на самом деле, а не с тем, что показывали.
         val active = manager.activeNotifications.filter { it.tag != null }
             .associate { it.tag to it.notification.extras.getString(ReminderNotifications.EXTRA_KEY) }
