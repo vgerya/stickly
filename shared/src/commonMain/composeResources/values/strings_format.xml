@@ -28,4 +28,12 @@
     <string-array name="fmt_months_plain">
         <item>January</item><item>February</item><item>March</item><item>April</item><item>May</item><item>June</item><item>July</item><item>August</item><item>September</item><item>October</item><item>November</item><item>December</item>
     </string-array>
+    <string name="rel_now">Just now</string>
+    <string name="rel_ago">%1$s ago</string>
+    <string name="rel_in">In %1$s</string>
+    <string name="rel_minutes">%1$d min</string>
+    <string name="rel_hours">%1$d h</string>
+    <string name="rel_hours_minutes">%1$d h %2$d min</string>
+    <string name="timeline_now">Now %1$s</string>
+    <string name="timeline_all_day">all day</string>
 </resources>

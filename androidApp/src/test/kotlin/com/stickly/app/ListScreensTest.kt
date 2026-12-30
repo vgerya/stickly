@@ -393,7 +393,7 @@ class ListScreensTest {
         await("Ничего не нашлось")
         shot("search_nothing_light")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        await("Напоминания")
+        await("Выпить витамины")
     }
 
     @Test fun deepLinkSnoozeOpensSheet() {
@@ -423,9 +423,10 @@ class ListScreensTest {
     @Test fun midnightMovesTomorrowToToday() {
         clock.time = LocalDateTime(2026, 12, 26, 23, 59, 59).toInstant(Zone)
         start(FakeReminderRepository(listOf(reminder(1, "Утро", LocalDate(2026, 12, 27), 9))))
-        await("Завтра, 09:00")
+        await("Завтра")
         clock.time = clock.time + 1.seconds
-        await("Сегодня, 09:00")
+        await("Завтра", 0)
+        rule.onNodeWithText("27 декабря, воскресенье").assertIsDisplayed()
     }
 
     @Test fun onboardingLaterLeadsToListWithNotice() {

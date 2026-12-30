@@ -1,5 +1,6 @@
 package com.stickly.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -145,6 +147,7 @@ fun SeasonPicker(season: Season, onChange: (Season) -> Unit, modifier: Modifier 
     val names = stringArrayResource(Res.array.fmt_months_title)
     val genitive = stringArrayResource(Res.array.fmt_months_genitive)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        YearBars(season)
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(false, true).forEach { end ->
                 val active = end == editEnd
@@ -191,6 +194,22 @@ fun SeasonPicker(season: Season, onChange: (Season) -> Unit, modifier: Modifier 
                     )
                 }
             }
+        }
+    }
+}
+
+/** Двенадцать месяцев: высокие — те, где напоминание бывает. Словами это же сказано ниже. */
+@Composable
+private fun YearBars(season: Season) {
+    val on = MaterialTheme.colorScheme.primaryContainer
+    val off = SticklyTheme.colors.inset
+    Row(
+        Modifier.fillMaxWidth().height(36.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom,
+    ) {
+        (1..12).forEach { month ->
+            val active = season.touches(month)
+            val height by animateDpAsState(if (active) 36.dp else 12.dp)
+            Box(Modifier.weight(1f).height(height).clip(RoundedCornerShape(5.dp)).background(if (active) on else off))
         }
     }
 }

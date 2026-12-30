@@ -49,11 +49,13 @@ import com.stickly.res.calendar_show_day
 import com.stickly.res.calendar_show_month
 import com.stickly.res.calendar_skipped
 import com.stickly.res.calendar_title
+import com.stickly.res.timeline_all_day
 import com.stickly.ui.components.DayMark
 import com.stickly.ui.components.HeaderAction
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.LargeTitleScaffold
 import com.stickly.ui.components.MonthGridStyle
+import com.stickly.ui.components.RailMark
 import com.stickly.ui.components.ReminderCard
 import com.stickly.ui.components.ReminderCardState
 import com.stickly.ui.components.SectionHeader
@@ -250,6 +252,15 @@ private fun OccurrenceCard(
         },
         state = state,
         color = reminder.color,
+        mark = RailMark(
+            clock = if (reminder.allDay) stringResource(Res.string.timeline_all_day) else timeText(item.at.time), isTime = !reminder.allDay,
+            past = state == ReminderCardState.PINNED || state == ReminderCardState.OVERDUE,
+        ),
+        shownTime = when (item.status) {
+            OccurrenceStatus.SKIPPED -> stringResource(Res.string.calendar_skipped)
+            OccurrenceStatus.SNOOZED -> snoozedText(item.at, item.at.date)
+            else -> null
+        },
         onClick = { onOpen(reminder.id) },
         notes = reminder.notes,
         repeatText = reminder.recurrence?.let { recurrenceText(it, reminder.startDate) },

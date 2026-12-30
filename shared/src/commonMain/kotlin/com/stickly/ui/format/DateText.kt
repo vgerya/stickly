@@ -3,6 +3,7 @@ package com.stickly.ui.format
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.stickly.res.Res
+import com.stickly.res.editor_days
 import com.stickly.res.fmt_date_all_day
 import com.stickly.res.fmt_date_time
 import com.stickly.res.fmt_day_month_year
@@ -19,6 +20,13 @@ import com.stickly.res.fmt_tomorrow
 import com.stickly.res.fmt_weekday_day_month
 import com.stickly.res.fmt_weekdays_short
 import com.stickly.res.fmt_yesterday
+import com.stickly.res.recur_day_month
+import com.stickly.res.rel_ago
+import com.stickly.res.rel_hours
+import com.stickly.res.rel_hours_minutes
+import com.stickly.res.rel_in
+import com.stickly.res.rel_minutes
+import com.stickly.res.rel_now
 import com.stickly.res.weekdays_full
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -27,6 +35,7 @@ import kotlinx.datetime.Month
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.number
 import org.jetbrains.compose.resources.StringArrayResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -51,6 +60,31 @@ fun snoozedText(until: LocalDateTime, today: LocalDate): String {
         0L -> stringResource(Res.string.fmt_snoozed_time, time)
         1L -> stringResource(Res.string.fmt_snoozed_tomorrow, time)
         else -> stringResource(Res.string.fmt_snoozed_date, shortDate(until.date, today), time)
+    }
+}
+
+/** «5 мин», «5 ч 35 мин», «2 дня»: сколько минут, [minutes] >= 0. */
+@Composable
+private fun durationText(minutes: Long): String {
+    val hours = (minutes / 60).toInt()
+    val rest = (minutes % 60).toInt()
+    return when {
+        minutes >= 24 * 60 -> (hours / 24).let { pluralStringResource(Res.plurals.editor_days, it, it) }
+        hours == 0 -> stringResource(Res.string.rel_minutes, rest)
+        rest == 0 -> stringResource(Res.string.rel_hours, hours)
+        else -> stringResource(Res.string.rel_hours_minutes, hours, rest)
+    }
+}
+
+/** «5 ч 35 мин назад», «Через 20 мин», «Только что» — по местным часам, как и сами напоминания. */
+@Composable
+fun relativeText(at: LocalDateTime, now: LocalDateTime): String {
+    fun LocalDateTime.minutes() = date.toEpochDays() * 24 * 60 + hour * 60 + minute
+    val passed = now.minutes() - at.minutes()
+    return when {
+        passed == 0L -> stringResource(Res.string.rel_now)
+        passed > 0 -> stringResource(Res.string.rel_ago, durationText(passed))
+        else -> stringResource(Res.string.rel_in, durationText(-passed))
     }
 }
 
@@ -106,3 +140,8 @@ fun monthTitle(year: Int, month: Month): String =
 /** Пусто, пока ресурсы ещё загружаются (бывает не на Android). */
 @Composable
 private fun item(array: StringArrayResource, index: Int): String = stringArrayResource(array).getOrElse(index) { "" }
+
+/** «29 дек»: под временем на шкале. */
+@Composable
+fun dayMonth(date: LocalDate): String =
+    stringResource(Res.string.recur_day_month, date.day, item(Res.array.fmt_months_short, date.month.number - 1))

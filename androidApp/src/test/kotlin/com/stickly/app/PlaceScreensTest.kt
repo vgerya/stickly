@@ -367,7 +367,8 @@ class PlaceScreensTest {
     @Test fun linkChipsInEditor() {
         start(); openNew()
         rule.onNode(hasSetTextAction() and hasText("Заметка")).performScrollTo().performTextInput("см. www.site.ru/x, и javascript:alert(1)")
-        settle()
+        settle();
+        rule.onNodeWithContentDescription("Открыть ссылку site.ru/x").performScrollTo()
         press("Открыть ссылку site.ru/x")
         assertEquals(listOf("https://www.site.ru/x"), urls)
         browser = false

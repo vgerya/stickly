@@ -35,8 +35,8 @@ class WidgetPaletteTest {
                 expected[R.color.widget_island] = c.island
                 expected[R.color.widget_text] = m.onBackground
                 expected[R.color.widget_text_muted] = m.onSurfaceVariant
-                expected[R.color.widget_primary] = m.primary
-                expected[R.color.widget_on_primary] = m.onPrimary
+                expected[R.color.widget_primary] = m.primaryContainer
+                expected[R.color.widget_on_primary] = m.onPrimaryContainer
                 expected[R.color.widget_pin] = c.pin
                 expected[R.color.widget_badge] = c.badge
                 expected[R.color.widget_on_badge] = c.onBadge

@@ -85,7 +85,7 @@ fun LinkChip(url: String, modifier: Modifier = Modifier) {
     val spoken = stringResource(Res.string.link_open, label)
     val color = MaterialTheme.colorScheme.primary
     Row(
-        modifier.heightIn(min = SticklySizes.touch).clip(SticklyShapes.pill).background(SticklyTheme.colors.inset)
+        modifier.heightIn(min = SticklySizes.touch).clip(SticklyShapes.button).background(SticklyTheme.colors.inset)
             .clickable(role = Role.Button) { handler.openSafely(url) }.semantics { contentDescription = spoken }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

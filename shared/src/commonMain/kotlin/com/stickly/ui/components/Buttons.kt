@@ -45,7 +45,7 @@ fun SticklyButton(
 ) {
     val scheme = MaterialTheme.colorScheme
     val (container, content) = when (style) {
-        SticklyButtonStyle.PRIMARY -> scheme.primary to scheme.onPrimary
+        SticklyButtonStyle.PRIMARY -> scheme.primaryContainer to scheme.onPrimaryContainer
         SticklyButtonStyle.SECONDARY -> SticklyTheme.colors.inset to scheme.onSurface
         SticklyButtonStyle.TEXT -> Color.Transparent to scheme.primary
         SticklyButtonStyle.DESTRUCTIVE -> Color.Transparent to scheme.error
@@ -68,7 +68,7 @@ internal fun PillButton(
     Row(
         modifier
             .heightIn(min = SticklySizes.button)
-            .clip(SticklyShapes.pill)
+            .clip(SticklyShapes.button)
             .background(bg)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -122,8 +122,8 @@ fun SticklyFab(
         onClick = onClick,
         modifier = modifier.size(64.dp),
         shape = SticklyShapes.fab,
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         elevation = FloatingActionButtonDefaults.elevation(3.dp, 3.dp, 3.dp, 4.dp),
     ) { Icon(icon, contentDescription, Modifier.size(30.dp)) }
 }

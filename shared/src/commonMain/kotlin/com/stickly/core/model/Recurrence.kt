@@ -37,7 +37,12 @@ data class Season(val from: Int, val to: Int, val fromDay: Int = 1, val toDay: I
         return if (first <= last) day in first..last else day >= first || day <= last
     }
 
+    /** Есть ли в месяце хоть один день периода. */
+    fun touches(month: Int): Boolean = (1..daysIn(month)).any { LocalDate(LEAP_YEAR, month, it) in this }
+
     companion object {
+        private const val LEAP_YEAR = 2024
+
         /** В феврале 29: по 29 февраля — значит по его последний день в любом году. */
         fun daysIn(month: Int): Int = when (month) { 2 -> 29; 4, 6, 9, 11 -> 30; else -> 31 }
     }

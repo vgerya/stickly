@@ -81,6 +81,7 @@ import com.stickly.res.search_empty_title
 import com.stickly.res.search_hint
 import com.stickly.res.state_collapsed
 import com.stickly.res.state_expanded
+import com.stickly.res.timeline_all_day
 import com.stickly.ui.ReliabilityIssue
 import com.stickly.ui.components.EmptyIllustration
 import com.stickly.ui.components.EmptyState
@@ -88,19 +89,25 @@ import com.stickly.ui.components.HeaderAction
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.LargeTitleScaffold
 import com.stickly.ui.components.NoticeCard
+import com.stickly.ui.components.NowRow
+import com.stickly.ui.components.RailMark
 import com.stickly.ui.components.ReminderCard
 import com.stickly.ui.components.ReminderCardState
-import com.stickly.ui.components.SectionHeader
 import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.SticklyFab
+import com.stickly.ui.components.TimelineHeader
+import com.stickly.ui.format.dayMonth
+import com.stickly.ui.format.dayTitle
 import com.stickly.ui.format.occurrenceText
 import com.stickly.ui.format.recurrenceText
+import com.stickly.ui.format.relativeText
 import com.stickly.ui.format.snoozedText
+import com.stickly.ui.format.timeText
 import com.stickly.ui.screenSidePadding
 import com.stickly.ui.settings.ReliabilityNotice
 import com.stickly.ui.theme.SticklySizes
 import com.stickly.ui.theme.SticklySpacing
-import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -140,7 +147,7 @@ private fun MainList(
 ) {
     var showDone by rememberSaveable { mutableStateOf(false) }
     LargeTitleScaffold(
-        title = stringResource(Res.string.list_title),
+        title = if (state == null) stringResource(Res.string.list_title) else dayTitle(state.today),
         modifier = modifier,
         subtitle = when {
             state == null -> "" // место под подпись занято сразу, чтобы список не прыгнул
@@ -200,10 +207,12 @@ internal fun LazyListScope.sections(
         )
     }
     // Ключи висящих и предстоящих различаются: иначе список прокрутился бы вслед за выполненной карточкой.
-    items(state.pinned, key = { "pinned-${it.id}" }, contentType = { "pinned" }) { Card(it, state.today, actions, showFolder) }
+    items(state.pinned, key = { "pinned-${it.id}" }, contentType = { "pinned" }) { Card(it, state.now, actions, showFolder) }
+    if (state.pinned.isNotEmpty() || state.sections.isNotEmpty()) item(key = "now", contentType = "now") { NowRow(state.now.time, Modifier.animateItem()) }
     state.sections.forEach { section ->
-        item(key = section.kind.name, contentType = "header") {
-            SectionHeader(
+        // Сегодняшнее идёт сразу за отметкой «сейчас».
+        if (section.kind != ListSectionKind.TODAY) item(key = section.kind.name, contentType = "header") {
+            TimelineHeader(
                 stringResource(
                     when (section.kind) {
                         ListSectionKind.TODAY -> Res.string.list_section_today
@@ -215,7 +224,7 @@ internal fun LazyListScope.sections(
                 Modifier.animateItem(), count = section.items.size,
             )
         }
-        items(section.items, key = { "upcoming-${it.id}" }, contentType = { "quiet" }) { Card(it, state.today, actions, showFolder) }
+        items(section.items, key = { "upcoming-${it.id}" }, contentType = { "quiet" }) { Card(it, state.now, actions, showFolder, dated = section.kind >= ListSectionKind.THIS_WEEK) }
     }
     if (state.done.isNotEmpty()) {
         item(key = "done", contentType = "done") {
@@ -229,12 +238,16 @@ internal fun LazyListScope.sections(
                 )
             }
         }
-        if (showDone) items(state.done, key = { "done-${it.id}" }, contentType = { "quiet" }) { Card(it, state.today, actions, showFolder) }
+        if (showDone) items(state.done, key = { "done-${it.id}" }, contentType = { "quiet" }) { Card(it, state.now, actions, showFolder, dated = true, line = false) }
     }
 }
 
 @Composable
-private fun LazyItemScope.Card(item: ReminderItem, today: LocalDate, actions: ListActions, showFolder: Boolean = true) {
+private fun LazyItemScope.Card(
+    item: ReminderItem, now: LocalDateTime, actions: ListActions, showFolder: Boolean = true, dated: Boolean = false, line: Boolean = true,
+) {
+    val today = now.date
+    val pinned = item.state == ReminderCardState.PINNED || item.state == ReminderCardState.OVERDUE
     val open = item.state != ReminderCardState.DONE
     val restore = item.restore
     ReminderCard(
@@ -242,6 +255,17 @@ private fun LazyItemScope.Card(item: ReminderItem, today: LocalDate, actions: Li
         timeText = if (item.state == ReminderCardState.SNOOZED) snoozedText(item.at, today) else occurrenceText(item.at, today, item.allDay),
         state = item.state,
         color = item.color,
+        mark = RailMark(
+            clock = if (item.allDay) stringResource(Res.string.timeline_all_day) else timeText(item.at.time), isTime = !item.allDay,
+            date = if (item.at.date != today && (dated || pinned)) dayMonth(item.at.date) else null, past = pinned,
+        ),
+        line = line,
+        shownTime = when {
+            item.state == ReminderCardState.SNOOZED -> snoozedText(item.at, today)
+            item.allDay || item.state == ReminderCardState.DONE -> null
+            pinned || item.at.date == today -> relativeText(item.at, now)
+            else -> null
+        },
         onClick = { actions.open(item.id) },
         modifier = Modifier.animateItem(),
         notes = item.notes,
@@ -279,7 +303,7 @@ private fun SearchScreen(
                         illustration = EmptyIllustration.NOTHING_FOUND,
                     )
                 }
-                items(found, key = { it.id }) { Card(it, state.today, actions) }
+                items(found, key = { it.id }) { Card(it, state.now, actions, dated = true, line = false) }
             }
         }
     }

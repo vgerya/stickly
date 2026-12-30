@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,8 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -191,7 +193,7 @@ fun NoticeCard(title: String, text: String, actionText: String, onAction: () -> 
 
 enum class EmptyIllustration { ALL_CLEAR, NO_REMINDERS, NOTHING_FOUND }
 
-/** Пустое состояние: пустой листок с булавкой, заголовок, одна фраза и не больше одного действия. */
+/** Пустое состояние: яркая плитка, заголовок, одна фраза и не больше одного действия. */
 @Composable
 fun EmptyState(
     title: String,
@@ -201,18 +203,13 @@ fun EmptyState(
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    val label = SticklyTheme.colors.label(
-        when (illustration) {
-            EmptyIllustration.ALL_CLEAR -> ReminderColor.MINT
-            EmptyIllustration.NO_REMINDERS -> ReminderColor.AMBER
-            EmptyIllustration.NOTHING_FOUND -> ReminderColor.GRAPHITE
-        },
-    )
+    val (color, icon) = when (illustration) {
+        EmptyIllustration.ALL_CLEAR -> ReminderColor.LIME to Icons.Rounded.Check
+        EmptyIllustration.NO_REMINDERS -> ReminderColor.LIME to Icons.Rounded.PushPin
+        EmptyIllustration.NOTHING_FOUND -> ReminderColor.GRAPHITE to Icons.Rounded.SearchOff
+    }
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.padding(top = 10.dp).size(96.dp).rotate(-5f).drawBehind { drawNote(label.container, label.accent) })
-            PinHead(size = 26.dp)
-        }
+        NoteBadge(color, icon, size = 88.dp)
         Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
         Text(text, Modifier.padding(top = 6.dp).widthIn(max = 320.dp), style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         if (actionText != null && onAction != null) SticklyButton(actionText, onAction, Modifier.padding(top = 20.dp))

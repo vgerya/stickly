@@ -1,5 +1,11 @@
 package com.stickly.ui.editor
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +17,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
@@ -41,11 +49,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.sp
 import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Completion
@@ -109,11 +120,14 @@ import com.stickly.res.place_add
 import com.stickly.res.place_field
 import com.stickly.res.place_open
 import com.stickly.res.place_remove
+import com.stickly.res.state_collapsed
+import com.stickly.res.state_expanded
 import com.stickly.ui.calendar.MonthCalendar
 import com.stickly.ui.calendar.MonthChooser
 import com.stickly.ui.calendar.rememberMonthPagerState
 import com.stickly.ui.components.ChipGroup
 import com.stickly.ui.components.ColorPicker
+import com.stickly.ui.components.DaySlider
 import com.stickly.ui.components.HeaderAction
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
@@ -139,10 +153,12 @@ import com.stickly.ui.groups.GroupPicker
 import com.stickly.ui.list.CompletionOrder
 import com.stickly.ui.theme.SticklySizes
 import com.stickly.ui.theme.SticklySpacing
+import com.stickly.ui.theme.SticklyTheme
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -255,6 +271,30 @@ internal fun quickText(option: QuickTime): String = stringResource(
     },
 )
 
+/** Большой час и ползунок по суткам с шагом 15 минут; тап по часу открывает точные колёса. */
+@Composable
+private fun TimeHero(form: EditorState, expanded: Boolean, onToggle: () -> Unit, onTime: (LocalTime) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val state = stringResource(if (expanded) Res.string.state_expanded else Res.string.state_collapsed)
+    val label = stringResource(if (form.allDay) Res.string.editor_time_all_day else Res.string.editor_time)
+    Column(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle).semantics(mergeDescendants = true) { stateDescription = state }
+            .padding(start = SticklySpacing.island, end = SticklySpacing.island, top = SticklySpacing.m),
+    ) {
+        Text(label, style = MaterialTheme.typography.titleSmall, color = scheme.onSurfaceVariant)
+        BasicText(
+            timeText(form.time), style = SticklyTheme.clock.hero.copy(color = scheme.primary), maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 32.sp, maxFontSize = SticklyTheme.clock.hero.fontSize, stepSize = 2.sp),
+        )
+    }
+    DaySlider(form.time, onTime, Modifier.padding(horizontal = SticklySpacing.island).padding(bottom = SticklySpacing.m))
+    AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        Column(Modifier.fillMaxWidth().padding(start = SticklySpacing.island, end = SticklySpacing.island, bottom = SticklySpacing.l)) {
+            Reveal { TimeWheelPicker(form.time, onTime) }
+        }
+    }
+}
+
 @Composable
 internal fun WhenIsland(
     form: EditorState, baseline: EditorState, stored: Reminder?, isNew: Boolean, now: Instant, zone: TimeZone,
@@ -270,6 +310,14 @@ internal fun WhenIsland(
     val shown = pinned ?: next
     val byDates = form.repeat == RepeatKind.DATES
     Island {
+        val scheduleChanged = isNew || form.date != baseline.date || form.time != baseline.time || form.recurrence != baseline.recurrence
+        TimeHero(form, expanded == EditorSection.TIME, { onToggle(EditorSection.TIME) }, { onChange(form.withTime(it)) })
+        if (scheduleChanged && next != null && next.toInstant(zone) <= now) Text(
+            stringResource(if (form.quick == QuickTime.NOW) Res.string.editor_time_now else Res.string.editor_time_passed),
+            Modifier.padding(start = SticklySpacing.island, end = SticklySpacing.island, bottom = SticklySpacing.m),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+        )
+        IslandDivider()
         SettingRow(
             stringResource(Res.string.editor_all_day), icon = Icons.Rounded.WbSunny,
             checked = form.allDay, onCheckedChange = { onChange(form.copy(allDay = it)) },
@@ -290,22 +338,6 @@ internal fun WhenIsland(
             expandedContent = {
                 Reveal { DatePicker(form.date, today, setOf(form.date), { onChange(form.withDate(it)) }) }
             },
-        )
-        IslandDivider()
-        val scheduleChanged = isNew || form.date != baseline.date || form.time != baseline.time || form.recurrence != baseline.recurrence
-        SettingRow(
-            stringResource(if (form.allDay) Res.string.editor_time_all_day else Res.string.editor_time), icon = Icons.Rounded.Schedule,
-            value = timeText(form.time),
-            onClick = { onToggle(EditorSection.TIME) },
-            expanded = expanded == EditorSection.TIME,
-            expandedContent = {
-                Reveal { TimeWheelPicker(form.time, { onChange(form.withTime(it)) }) }
-            },
-        )
-        if (scheduleChanged && next != null && next.toInstant(zone) <= now) Text(
-            stringResource(if (form.quick == QuickTime.NOW) Res.string.editor_time_now else Res.string.editor_time_passed),
-            Modifier.padding(start = SticklySpacing.island + SticklySizes.icon + SticklySpacing.l, end = SticklySpacing.island, bottom = SticklySpacing.m),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
         )
         if (!form.allDay) {
             IslandDivider()

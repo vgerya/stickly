@@ -96,12 +96,12 @@ private fun Segment(text: String, selected: Boolean, onClick: () -> Unit, modifi
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier.heightIn(min = SticklySizes.touch).clip(SticklyShapes.fab)
-            .background(if (selected) scheme.primary else Color.Transparent)
+            .background(if (selected) scheme.primaryContainer else Color.Transparent)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) scheme.onPrimary else scheme.onSurface, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) scheme.onPrimaryContainer else scheme.onSurface, textAlign = TextAlign.Center)
     }
 }
 
@@ -111,7 +111,7 @@ fun SticklyChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: 
     val scheme = MaterialTheme.colorScheme
     val fg = if (selected) scheme.onPrimaryContainer else scheme.onSurface
     Row(
-        modifier.heightIn(min = SticklySizes.touch).clip(SticklyShapes.pill)
+        modifier.heightIn(min = SticklySizes.touch).clip(SticklyShapes.button)
             .background(if (selected) scheme.primaryContainer else SticklyTheme.colors.inset)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -196,7 +196,7 @@ private fun Swatch(color: ReminderColor, selected: Boolean, name: String, modifi
 fun Stepper(value: Int, text: String, onValueChange: (Int) -> Unit, modifier: Modifier = Modifier, range: IntRange = 1..99) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier.clip(SticklyShapes.pill).background(SticklyTheme.colors.inset),
+        modifier.clip(SticklyShapes.button).background(SticklyTheme.colors.inset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton({ onValueChange(value - 1) }, Modifier.size(SticklySizes.touch), enabled = value > range.first) {
@@ -220,7 +220,7 @@ fun NumberStepper(value: Int, onValueChange: (Int) -> Unit, contentDescription: 
     val focus = LocalFocusManager.current
     var text by remember { mutableStateOf(value.toString()) }
     LaunchedEffect(value) { if (text.toIntOrNull() != value) text = value.toString() }
-    Row(modifier.clip(SticklyShapes.pill).background(SticklyTheme.colors.inset), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(SticklyShapes.button).background(SticklyTheme.colors.inset), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ onValueChange(value - 1) }, Modifier.size(SticklySizes.touch), enabled = value > range.first) {
             Icon(Icons.Rounded.Remove, stringResource(Res.string.action_decrease))
         }

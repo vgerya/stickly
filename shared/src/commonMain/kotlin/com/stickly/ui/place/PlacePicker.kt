@@ -245,7 +245,7 @@ private fun SearchField(
     if (field.text != query) field = TextFieldValue(query, TextRange(query.length))
     Row(
         Modifier.fillMaxWidth().padding(horizontal = SticklySpacing.screen, vertical = SticklySpacing.s)
-            .clip(SticklyShapes.pill).background(SticklyTheme.colors.island).heightIn(min = 56.dp).padding(horizontal = SticklySpacing.xs),
+            .clip(SticklyShapes.fab).background(SticklyTheme.colors.island).heightIn(min = 56.dp).padding(horizontal = SticklySpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onBack, Modifier.size(SticklySizes.touch)) {

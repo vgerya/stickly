@@ -27,6 +27,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.stickly.app.widget.WidgetForm
 import com.stickly.app.widget.WidgetRenderer
 import com.stickly.core.engine.ReminderService
+import com.stickly.core.model.BuiltInSound
 import com.stickly.core.model.Completion
 import com.stickly.core.model.Folder
 import com.stickly.core.model.Frequency
@@ -35,6 +36,7 @@ import com.stickly.core.model.Place
 import com.stickly.core.model.Recurrence
 import com.stickly.core.model.Reminder
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.model.ReminderSound
 import com.stickly.core.model.Season
 import com.stickly.core.widget.widgetContent
 import com.stickly.ui.DeepLink
@@ -42,11 +44,15 @@ import com.stickly.ui.PlatformBridge
 import com.stickly.ui.ReliabilityIssue
 import com.stickly.ui.SticklyApp
 import com.stickly.ui.components.SeasonPicker
+import com.stickly.ui.sound.SoundPick
+import com.stickly.ui.sound.SoundServices
+import com.stickly.ui.sound.SoundSource
 import com.stickly.ui.theme.SticklyTheme
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDateTime
@@ -67,26 +73,26 @@ class Demo(
     val lang: String, val vitamins: String, val dentist: String, val dentistNote: String, val clinic: String, val street: String, val food: String,
     val flowers: String, val call: String, val internet: String, val mum: String, val heat: String, val health: String, val home: String, val work: String,
     val calendar: String, val groups: String, val settings: String, val repeat: String, val month: String, val months: String, val every: String,
-    val season: String,
+    val season: String, val sound: String, val harp: String,
 )
 
 private val En = Demo(
     "en", "Take vitamins", "Dentist appointment", "Bring the X-ray. Booking: https://clinic.example/visit/42", "Smile Dental", "5 Garden Street",
     "Buy food for Biscuit", "Water the plants", "Call with the designer", "Pay for the internet", "Mum’s birthday", "Send heating meter reading",
     "Health", "Home", "Work", "Calendar", "Groups", "Settings", "Repeat", "Month", "Part of the year", "Every month, on day 25, 15 October to 30 April",
-    "Time of year",
+    "Time of year", "Sound", "Harp",
 )
 private val Uk = Demo(
     "uk", "Випити вітаміни", "Прийом у стоматолога", "Взяти знімок. Запис: https://clinic.example/visit/42", "Клініка", "Садова вулиця, 5",
     "Купити корм Барсику", "Полити квіти", "Дзвінок із дизайнером", "Оплатити інтернет", "День народження мами", "Передати показання тепла",
     "Здоров’я", "Дім", "Робота", "Календар", "Групи", "Налаштування", "Повтор", "Місяць", "Частина року", "Щомісяця, 25-го, з 15 жовтня по 30 квітня",
-    "Період року",
+    "Період року", "Звук", "Арфа",
 )
 private val Ru = Demo(
     "ru", "Выпить витамины", "Приём у стоматолога", "Взять снимок. Запись: https://clinic.example/visit/42", "Клиника", "Садовая улица, 5",
     "Купить корм Барсику", "Полить цветы", "Созвон с дизайнером", "Оплатить интернет", "День рождения мамы", "Передать показания тепла",
     "Здоровье", "Дом", "Работа", "Календарь", "Группы", "Настройки", "Повтор", "Месяц", "Часть года", "Каждый месяц, 25-го, с 15 октября по 30 апреля",
-    "Период года",
+    "Период года", "Звук", "Арфа",
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -100,6 +106,7 @@ abstract class LocalizedScreens(private val d: Demo) {
     private val now = at("2026-12-25T14:35")
     private val clock = object : Clock { override fun now(): Instant = now }
     private var link by mutableStateOf<DeepLink?>(null)
+    private val played = mutableListOf<ReminderSound>()
     private val bridge = object : PlatformBridge {
         override fun reliabilityIssues() = emptyList<ReliabilityIssue>()
         override fun fix(issue: ReliabilityIssue) = Unit
@@ -107,6 +114,14 @@ abstract class LocalizedScreens(private val d: Demo) {
         override val canChooseLanguage = true
         override val appVersion = "1.3.0"
         override val places = FakePlaces()
+        override val sounds = object : SoundServices {
+            override val default = MutableStateFlow<ReminderSound>(ReminderSound.BuiltIn(BuiltInSound.BELL))
+            override fun setDefault(sound: ReminderSound) { default.value = sound }
+            override val muted = false
+            override fun play(sound: ReminderSound) { played += sound }
+            override fun stop() = Unit
+            override suspend fun pick(source: SoundSource) = SoundPick.Failed
+        }
     }
 
     @Before fun resources() = initComposeResources()
@@ -150,6 +165,13 @@ abstract class LocalizedScreens(private val d: Demo) {
     private fun shot(name: String) { settle(); captureScreenRoboImage("build/shots/i18n/${d.lang}/$name.png") }
 
     @Test fun list() { start(); shot("list") }
+    @Config(qualifiers = "+night") @Test fun listDark() { start(); shot("dark_list") }
+    @Config(qualifiers = "+night") @Test fun calendarDark() { start(); tab(d.calendar); shot("dark_calendar") }
+    @Config(qualifiers = "+night") @Test fun groupsDark() { start(); tab(d.groups); shot("dark_groups") }
+    @Config(qualifiers = "+night") @Test fun settingsDark() { start(); rule.onNodeWithContentDescription(d.settings).performClick(); shot("dark_settings") }
+    @Config(qualifiers = "+night") @Test fun snoozeDark() { start(); link = DeepLink.Snooze(1); shot("dark_snooze") }
+    @Config(qualifiers = "+night") @Test fun placeDark() { start(); link = DeepLink.Open(1); shot("dark_place") }
+    @Config(qualifiers = "+h1100dp-night") @Test fun seasonDark() { start(); openSeason(); shot("dark_repeat") }
     @Test fun calendar() { start(); tab(d.calendar); shot("calendar") }
     @Test fun groups() { start(); tab(d.groups); shot("groups") }
     @Test fun settings() { start(); rule.onNodeWithContentDescription(d.settings).performClick(); shot("settings") }
@@ -161,6 +183,16 @@ abstract class LocalizedScreens(private val d: Demo) {
         rule.onNodeWithText(d.every).assertExists()
         rule.onNodeWithText(d.repeat).performScrollTo().performClick(); settle()
         rule.onNodeWithText(d.season).performScrollTo()
+    }
+
+    /** Тап выбирает и проигрывает, лист остаётся открытым, выбор попадает в базу. */
+    @Config(qualifiers = "+h1000dp-night")
+    @Test fun sound() {
+        start(); link = DeepLink.Open(3); settle()
+        rule.onNodeWithText(d.sound).performScrollTo().performClick(); settle()
+        rule.onNodeWithText(d.harp).performClick(); settle()
+        assertEquals(listOf<ReminderSound>(ReminderSound.BuiltIn(BuiltInSound.HARP)), played)
+        shot("dark_sound")
     }
 
     @Config(qualifiers = "+h1100dp")

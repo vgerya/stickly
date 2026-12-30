@@ -3,7 +3,6 @@ package com.stickly.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +32,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,13 +50,15 @@ import com.stickly.ui.theme.SticklyShapes
 import com.stickly.ui.theme.SticklyTheme
 import org.jetbrains.compose.resources.stringResource
 
-/** PINNED и OVERDUE — «висит»: цветной листок с булавкой. Остальные — спокойный остров. */
+/** PINNED и OVERDUE — «висит»: карточка горит цветом метки. Остальные — спокойный остров. */
 enum class ReminderCardState { PINNED, OVERDUE, UPCOMING, SNOOZED, DONE }
 
 /**
- * Карточка напоминания во всю ширину.
+ * Карточка напоминания на шкале времени: слева час и точка, справа сама карточка.
  *
- * @param timeText готовая строка: «Сегодня, 09:00», «Отложено до 19:00».
+ * @param mark что показать на шкале; [line] — проходит ли через строку линия.
+ * @param timeText готовая строка: «Сегодня, 09:00», «Отложено до 19:00»; её читает TalkBack.
+ * @param shownTime что написать на карточке вместо [timeText]: время уже есть на шкале. null — ничего.
  * @param repeatText «Каждый день» или null, если разовое.
  * @param notes ссылки http(s) в заметке нажимаются, остальное нажатие открывает карточку.
  * @param placeText название места; null — нет.
@@ -73,7 +74,10 @@ fun ReminderCard(
     state: ReminderCardState,
     color: ReminderColor,
     onClick: () -> Unit,
+    mark: RailMark,
     modifier: Modifier = Modifier,
+    shownTime: String? = null,
+    line: Boolean = true,
     notes: String? = null,
     repeatText: String? = null,
     placeText: String? = null,
@@ -99,43 +103,42 @@ fun ReminderCard(
     val interaction = Modifier
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
         .semantics {
-            stateDescription = stateText
+            stateDescription = "$stateText, $timeText"
             if (state != ReminderCardState.DONE) customActions = listOfNotNull(
                 onDone?.let { CustomAccessibilityAction(doneLabel) { it(); true } },
                 onSnooze?.let { CustomAccessibilityAction(snoozeLabel) { it(); true } },
             )
         }
-    if (pinned) {
-        PinnedCard(title, timeText, color, interaction, modifier, notes, repeatText, placeText, folderText,
+    TimelineRow(mark, color, modifier, line) { if (pinned) {
+        PinnedCard(title, shownTime, color, interaction, Modifier, notes, repeatText, placeText, folderText,
             missedText.takeIf { state == ReminderCardState.OVERDUE }, onDone, onSnooze, doneLabel, snoozeLabel)
     } else {
-        QuietCard(title, timeText, state, color, interaction, modifier, notes, repeatText, placeText, folderText, onRestore)
-    }
+        QuietCard(title, shownTime, state, interaction, Modifier, notes, repeatText, placeText, folderText, onRestore)
+    } }
 }
 
 @Composable
 private fun PinnedCard(
-    title: String, timeText: String, color: ReminderColor, interaction: Modifier, modifier: Modifier,
+    title: String, timeText: String?, color: ReminderColor, interaction: Modifier, modifier: Modifier,
     notes: String?, repeatText: String?, placeText: String?, folderText: String?, missedText: String?,
     onDone: (() -> Unit)?, onSnooze: (() -> Unit)?, doneLabel: String, snoozeLabel: String,
 ) {
     val label = SticklyTheme.colors.label(color)
     val type = MaterialTheme.typography
-    Box(modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(top = 9.dp).fillMaxWidth().clip(SticklyShapes.island).background(label.container)
-                .then(interaction).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
-        ) {
-            FlowRow(
+    Column(
+        modifier.fillMaxWidth().clip(SticklyShapes.island).background(label.container)
+            .then(interaction).padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+            Text(title, style = type.titleLarge, color = label.onContainer, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (timeText != null || missedText != null) FlowRow(
+                Modifier.padding(top = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(timeText, style = type.labelLarge, color = label.onContainer)
+                if (timeText != null) Text(timeText, style = type.labelLarge.copy(fontWeight = FontWeight.Bold), color = label.onContainer)
                 if (missedText != null) MissedBadge(missedText)
             }
-            Spacer(Modifier.height(4.dp))
-            Text(title, style = type.titleLarge, color = label.onContainer, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (!notes.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
                 NoteText(notes, label.onContainer, label.onContainer, maxLines = 2)
@@ -145,7 +148,7 @@ private fun PinnedCard(
                 MetaLine(repeatText, placeText, folderText, label.onContainer)
             }
             if (onDone != null || onSnooze != null) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 AdaptiveButtonRow {
                     if (onDone != null) PillButton(doneLabel, onDone, label.onContainer, label.container, icon = Icons.Rounded.Check)
                     if (onSnooze != null) PillButton(
@@ -153,14 +156,12 @@ private fun PinnedCard(
                     )
                 }
             }
-        }
-        PinHead(Modifier.align(Alignment.TopCenter))
     }
 }
 
 @Composable
 private fun QuietCard(
-    title: String, timeText: String, state: ReminderCardState, color: ReminderColor, interaction: Modifier,
+    title: String, timeText: String?, state: ReminderCardState, interaction: Modifier,
     modifier: Modifier, notes: String?, repeatText: String?, placeText: String?, folderText: String?, onRestore: (() -> Unit)?,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -168,26 +169,19 @@ private fun QuietCard(
     val done = state == ReminderCardState.DONE
     Row(
         modifier.fillMaxWidth().clip(SticklyShapes.island).background(SticklyTheme.colors.island)
-            .then(interaction).heightIn(min = 76.dp).padding(start = 18.dp, end = if (done && onRestore != null) 6.dp else 20.dp, top = 14.dp, bottom = 14.dp),
+            .then(interaction).heightIn(min = 52.dp).padding(start = 16.dp, end = if (done && onRestore != null) 4.dp else 16.dp, top = 13.dp, bottom = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NoteBadge(
-            color,
-            when (state) {
-                ReminderCardState.SNOOZED -> Icons.Rounded.Snooze
-                ReminderCardState.DONE -> Icons.Rounded.Check
-                else -> Icons.Rounded.Schedule
-            },
-            muted = done,
-        )
-        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 title, style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (done) scheme.onSurfaceVariant else scheme.onSurface,
                 textDecoration = if (done) TextDecoration.LineThrough else null,
             )
-            Text(timeText, style = type.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            if (timeText != null) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (state == ReminderCardState.SNOOZED) Icon(Icons.Rounded.Snooze, null, Modifier.padding(end = 6.dp).size(16.dp), tint = scheme.onSurfaceVariant)
+                Text(timeText, style = type.bodyMedium, color = scheme.onSurfaceVariant)
+            }
             if (!notes.isNullOrBlank() && !done) {
                 NoteText(notes, scheme.onSurfaceVariant, scheme.primary, maxLines = 1)
             }

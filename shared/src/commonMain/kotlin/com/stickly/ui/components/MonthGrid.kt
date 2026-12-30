@@ -138,7 +138,7 @@ private fun DayCell(
     }
     Column(
         modifier.height(height).padding(1.dp).clip(SticklyShapes.inner)
-            .background(if (isSelected) scheme.primaryContainer else Color.Transparent)
+            .background(if (isSelected) SticklyTheme.colors.inset else Color.Transparent)
             .then(if (isSelected) Modifier.border(1.5.dp, scheme.primary, SticklyShapes.inner) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = description; this.selected = isSelected }
@@ -148,12 +148,12 @@ private fun DayCell(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(number).clip(SticklyShapes.pill).background(if (isToday) scheme.primary else Color.Transparent),
+            Modifier.size(number).clip(SticklyShapes.pill).background(if (isToday) scheme.primaryContainer else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 date.day.toString(), style = type.labelLarge, maxLines = 1, softWrap = false,
-                color = when { isToday -> scheme.onPrimary; isSelected -> scheme.onPrimaryContainer; !inMonth -> scheme.onSurfaceVariant; else -> scheme.onSurface },
+                color = when { isToday -> scheme.onPrimaryContainer; !inMonth -> scheme.onSurfaceVariant; else -> scheme.onSurface },
             )
         }
         Spacer(Modifier.height(2.dp))

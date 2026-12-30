@@ -41,7 +41,6 @@ import com.stickly.core.model.ReminderColor
 import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
 import com.stickly.ui.components.NoteBadge
-import com.stickly.ui.components.PinHead
 import com.stickly.ui.theme.SticklySizes
 import com.stickly.ui.theme.SticklySpacing
 import com.stickly.ui.theme.SticklyTheme
@@ -117,7 +116,7 @@ private fun Choice(name: String, color: ReminderColor?, selected: Boolean, onCli
         Arrangement.spacedBy(SticklySpacing.l), Alignment.CenterVertically,
     ) {
         Box(Modifier.widthIn(min = 28.dp), Alignment.Center) {
-            if (color == null) PinHead() else NoteBadge(color, null, size = 28.dp)
+            NoteBadge(color ?: ReminderColor.LIME, null, size = 28.dp)
         }
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         RadioButton(selected, onClick = null)

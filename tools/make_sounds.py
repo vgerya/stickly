@@ -28,16 +28,17 @@ BELL = [(1, 1, .9), (2.0, .55, .6), (2.76, .35, .35), (5.4, .18, .14)]
 GLASS = [(1, 1, .7), (3.01, .3, .25), (6.2, .12, .08)]
 WOOD = [(1, 1, .22), (3.93, .35, .06), (9.2, .1, .02)]
 STRING = [(k, 1 / k ** 1.3, .8 / k ** .5) for k in range(1, 9)]
-GONG = [(1, 1, 1.9), (1.48, .6, 1.5), (2.09, .5, 1.1), (2.56, .35, .8), (3.9, .2, .4)]
+# Динамик телефона почти не передаёт звук ниже 500 Гц: основная энергия каждого звука должна быть выше.
+GONG = [(1, .6, 1.9), (1.48, .8, 1.5), (2.09, .7, 1.1), (2.56, .5, .8), (3.9, .3, .4)]
 
 def bell(): return room(mix(2.4, (0, tone(hz(84), 2, BELL)), (.22, .8 * tone(hz(79), 2, BELL))))
 def crystal(): return room(mix(2.2, *[(i * .09, (1 - i * .1) * tone(hz(n), 1.6, GLASS)) for i, n in enumerate((84, 88, 91, 96))]), .4)
 def marimba(): return room(mix(1.5, *[(t, tone(hz(n), .8, WOOD)) for t, n in ((0, 72), (.13, 76), (.26, 79), (.45, 84))]))
-def harp(): return room(mix(2.6, *[(i * .075, .8 * tone(hz(n), 2, STRING, .002)) for i, n in enumerate((60, 64, 67, 71, 74, 79))]), .35)
-def gong(): return room(tone(hz(57), 3.6, GONG, .012), .3)
+def harp(): return room(mix(2.6, *[(i * .075, .8 * tone(hz(n), 2, STRING, .002)) for i, n in enumerate((72, 76, 79, 83, 86, 91))]), .35)
+def gong(): return room(tone(hz(69), 3.6, GONG, .012), .3)
 def knock():
     def hit(f): return tone(f, .25, [(1, 1, .035), (1.6, .6, .025), (2.7, .3, .012)], .001)
-    return room(mix(1.1, (0, hit(330)), (.15, hit(300)), (.42, 1.1 * hit(330))), .5)
+    return room(mix(1.1, (0, hit(640)), (.15, hit(580)), (.42, 1.1 * hit(640))), .5)
 def drop():
     t = np.arange(int(.22 * SR)) / SR
     def one(f): return np.sin(2 * np.pi * np.cumsum(f * (1 + 1.6 * (t / .22) ** 2)) / SR) * np.exp(-t / .06) * np.minimum(1, t / .004)

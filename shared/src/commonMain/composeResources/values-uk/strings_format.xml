@@ -33,4 +33,13 @@
     <string-array name="fmt_months_plain">
         <item>січень</item><item>лютий</item><item>березень</item><item>квітень</item><item>травень</item><item>червень</item><item>липень</item><item>серпень</item><item>вересень</item><item>жовтень</item><item>листопад</item><item>грудень</item>
     </string-array>
+    <!-- Шкала времени: «5 ч 35 мин назад», «Через 20 мин» -->
+    <string name="rel_now">Щойно</string>
+    <string name="rel_ago">%1$s тому</string>
+    <string name="rel_in">Через %1$s</string>
+    <string name="rel_minutes">%1$d хв</string>
+    <string name="rel_hours">%1$d год</string>
+    <string name="rel_hours_minutes">%1$d год %2$d хв</string>
+    <string name="timeline_now">Зараз %1$s</string>
+    <string name="timeline_all_day">увесь день</string>
 </resources>

@@ -129,7 +129,7 @@ class ComponentGalleryTest {
         val calls = mutableListOf<String>()
         rule.setContent {
             SticklyTheme(false) {
-                ReminderCard("Т", "09:00", ReminderCardState.PINNED, ReminderColor.SKY, { calls += "open" }, onDone = { calls += "done" }, onSnooze = { calls += "snooze" })
+                ReminderCard("Т", "09:00", ReminderCardState.PINNED, ReminderColor.SKY, { calls += "open" }, RailMark("09:00", past = true), onDone = { calls += "done" }, onSnooze = { calls += "snooze" })
             }
         }
         rule.onNodeWithText("Выполнено").performClick()
@@ -156,14 +156,14 @@ private fun ListScreen() {
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { ReminderCard("Выпить витамины", "Сегодня, 09:00", ReminderCardState.OVERDUE, ReminderColor.CORAL, {}, repeatText = "Каждый день", missedText = "Пропущено: 3", onDone = {}, onSnooze = {}) }
-            item { ReminderCard("Купить корм Барсику", "Сегодня, 14:30", ReminderCardState.PINNED, ReminderColor.AMBER, {}, notes = "Сухой, большая пачка. Магазин у метро закрывается в девять", onDone = {}, onSnooze = {}) }
+            item { ReminderCard("Выпить витамины", "Сегодня, 09:00", ReminderCardState.OVERDUE, ReminderColor.CORAL, {}, RailMark("09:00", past = true), repeatText = "Каждый день", missedText = "Пропущено: 3", onDone = {}, onSnooze = {}) }
+            item { ReminderCard("Купить корм Барсику", "Сегодня, 14:30", ReminderCardState.PINNED, ReminderColor.AMBER, {}, RailMark("09:00", past = true), notes = "Сухой, большая пачка. Магазин у метро закрывается в девять", onDone = {}, onSnooze = {}) }
             item { SectionHeader("Предстоит", count = 3) }
-            item { ReminderCard("Созвон с дизайнером", "Сегодня, 18:00", ReminderCardState.UPCOMING, ReminderColor.INDIGO, {}, repeatText = "По вторникам и четвергам") }
-            item { ReminderCard("Оплатить интернет", "Отложено до 19:00", ReminderCardState.SNOOZED, ReminderColor.MINT, {}) }
-            item { ReminderCard("Поздравить маму", "Завтра, весь день", ReminderCardState.UPCOMING, ReminderColor.VIOLET, {}, repeatText = "Каждый год") }
+            item { ReminderCard("Созвон с дизайнером", "Сегодня, 18:00", ReminderCardState.UPCOMING, ReminderColor.INDIGO, {}, RailMark("09:00", past = true), repeatText = "По вторникам и четвергам") }
+            item { ReminderCard("Оплатить интернет", "Отложено до 19:00", ReminderCardState.SNOOZED, ReminderColor.MINT, {}, RailMark("09:00", past = true)) }
+            item { ReminderCard("Поздравить маму", "Завтра, весь день", ReminderCardState.UPCOMING, ReminderColor.VIOLET, {}, RailMark("09:00", past = true), repeatText = "Каждый год") }
             item { SectionHeader("Выполнено") }
-            item { ReminderCard("Полить цветы", "Сегодня, 08:12", ReminderCardState.DONE, ReminderColor.LIME, {}, onRestore = {}) }
+            item { ReminderCard("Полить цветы", "Сегодня, 08:12", ReminderCardState.DONE, ReminderColor.LIME, {}, RailMark("09:00", past = true), onRestore = {}) }
         }
     }
 }
@@ -171,9 +171,9 @@ private fun ListScreen() {
 @Composable
 private fun ColorCards() {
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ReminderColor.entries.take(5).forEach { ReminderCard(it.name, "Сегодня, 09:00", ReminderCardState.PINNED, it, {}, onDone = {}, onSnooze = {}) }
-        ReminderColor.entries.drop(5).forEach { ReminderCard(it.name, "Сегодня, 09:00", ReminderCardState.OVERDUE, it, {}, missedText = "Пропущено: 2") }
-        ReminderCard("Выполненное", "Вчера, 21:05", ReminderCardState.DONE, ReminderColor.SKY, {}, onRestore = {})
+        ReminderColor.entries.take(5).forEach { ReminderCard(it.name, "Сегодня, 09:00", ReminderCardState.PINNED, it, {}, RailMark("09:00", past = true), onDone = {}, onSnooze = {}) }
+        ReminderColor.entries.drop(5).forEach { ReminderCard(it.name, "Сегодня, 09:00", ReminderCardState.OVERDUE, it, {}, RailMark("09:00", past = true), missedText = "Пропущено: 2") }
+        ReminderCard("Выполненное", "Вчера, 21:05", ReminderCardState.DONE, ReminderColor.SKY, {}, RailMark("09:00", past = true), onRestore = {})
     }
 }
 
@@ -219,7 +219,7 @@ private fun Calendar(style: MonthGridStyle) {
         }
         if (style == MonthGridStyle.BARS) {
             SectionHeader("29 декабря, вторник", count = 1)
-            ReminderCard("Созвон с дизайнером", "18:00", ReminderCardState.UPCOMING, ReminderColor.INDIGO, {}, repeatText = "По вторникам")
+            ReminderCard("Созвон с дизайнером", "18:00", ReminderCardState.UPCOMING, ReminderColor.INDIGO, {}, RailMark("09:00", past = true), repeatText = "По вторникам")
         }
     }
 }

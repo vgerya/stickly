@@ -80,6 +80,8 @@ data class ReminderListState(
     val groups: List<GroupItem> = emptyList(),
     /** Все группы, в том числе пустые, по position. */
     val folders: List<Folder> = emptyList(),
+    /** Сейчас, с точностью до минуты: отметка на шкале и «5 мин назад». */
+    val now: LocalDateTime = today.atTime(0, 0),
 ) {
     val all: List<ReminderItem> = pinned + sections.flatMap { it.items } + done
 
@@ -117,7 +119,8 @@ fun reminderListState(
     reminders: List<Reminder>, history: List<Completion>, folders: List<Folder>, now: Instant, zone: TimeZone,
 ): ReminderListState {
     val folderById = folders.associateBy { it.id }
-    val today = now.toLocalDateTime(zone).date
+    val local = now.toLocalDateTime(zone)
+    val today = local.date
     val lastCompletion = latestCompletions(history)
     val items = reminders.map { it.toItem(lastCompletion[it.id], folderById[it.folderId], now, zone) }
     val byState = items.groupBy {
@@ -148,6 +151,7 @@ fun reminderListState(
             )
         },
         folders = folders,
+        now = today.atTime(local.hour, local.minute),
     )
 }
 
