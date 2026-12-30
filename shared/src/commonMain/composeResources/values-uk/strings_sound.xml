@@ -3,11 +3,14 @@
     <string name="sound_title">Звук</string>
     <string name="sound_default">Як у налаштуваннях: %1$s</string>
     <string name="sound_settings">Звук нагадувань</string>
-    <string name="sound_settings_text">Для окремого нагадування можна вибрати свій</string>
+    <string name="sound_settings_text">Для всіх нагадувань. Для групи чи окремого нагадування можна вибрати свій</string>
     <string name="sound_phone">Звичайний звук сповіщень</string>
     <string name="sound_silent">Без звуку</string>
     <string name="sound_custom">Своя мелодія</string>
-    <string name="sound_pick_ringtone">Мелодія телефона…</string>
+    <string name="sound_pick_phone">Звуки телефона…</string>
+    <string name="sound_pick_phone_text">Стандартний список із налаштувань телефона</string>
+    <string name="sound_own_title">Мелодії Stickly</string>
+    <string name="sound_from_group">Як у групи «%1$s»: %2$s</string>
     <string name="sound_pick_file">Файл із музикою…</string>
     <string name="sound_failed">Не вдалося взяти цю мелодію. Виберіть іншу або аудіофайл до 10 МБ</string>
     <string name="sound_muted">Телефон у беззвучному режимі, прослухати не вийде</string>

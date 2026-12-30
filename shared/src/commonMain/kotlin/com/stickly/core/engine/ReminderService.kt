@@ -22,6 +22,9 @@ import kotlinx.datetime.TimeZone
 fun interface ReminderPlatform {
     suspend fun sync(reminders: List<Reminder>)
 
+    /** Группы на момент ближайшего [sync], вызывается перед ним: от группы зависит звук. */
+    fun groups(folders: List<Folder>) {}
+
     /** Напоминания, которые сейчас видны в шторке, — последняя надежда, когда база погибла. */
     suspend fun hanging(): List<Reminder> = emptyList()
 
@@ -177,6 +180,8 @@ class ReminderService(
         val held = stored.map { runCatching { ReminderEngine.hold(it, now, zone) }.getOrDefault(it) }
         val marks = held.zip(stored).filter { (new, old) -> new != old }.associate { (new, _) -> new.id to new.heldThrough!! }
         if (marks.isNotEmpty()) repository.hold(marks)
+        // Без групп изменится только звук: их сбой не повод не показывать напоминания.
+        runCatching { repository.getFolders() }.onSuccess(platform::groups)
         platform.sync(held)
     }
 }

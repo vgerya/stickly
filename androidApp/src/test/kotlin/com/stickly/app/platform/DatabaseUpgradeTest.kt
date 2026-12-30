@@ -94,7 +94,7 @@ class DatabaseUpgradeTest {
         assertEquals(history, service.history.first())
         assertEquals(emptyList(), service.folders.first())
         assertEquals(setOf("reminder:1"), tags())
-        assertEquals(4, version(main))
+        assertEquals(5, version(main))
     }
 
     /** Испортить страницы таблицы напоминаний, не трогая заголовок и схему: заметит это только миграция. */
@@ -169,7 +169,7 @@ class DatabaseUpgradeTest {
         assertEquals(listOf(vitamins, dentist), service.reminders.first())
         assertEquals(listOf(Folder(1, "Здоровье", ReminderColor.LIME, 0)), service.folders.first())
         assertEquals(setOf("reminder:1"), tags())
-        assertEquals(4, version(main))
+        assertEquals(5, version(main))
 
         val place = Place("Клиника", "Садовая, 5", GeoPoint(50.4501, 30.5234))
         service.save(dentist.copy(place = place))

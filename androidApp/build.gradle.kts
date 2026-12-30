@@ -24,8 +24,8 @@ android {
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk.abiFilters += abis
-        versionCode = providers.gradleProperty("stickly.versionCode").orNull?.toInt() ?: 10400
-        versionName = providers.gradleProperty("stickly.versionName").orNull ?: "1.4.0"
+        versionCode = providers.gradleProperty("stickly.versionCode").orNull?.toInt() ?: 10401
+        versionName = providers.gradleProperty("stickly.versionName").orNull ?: "1.4.1"
     }
     // Без этого чужие языки из библиотек сбили бы выбор: телефон с немецким и русским получил бы английский вместо русского.
     androidResources.localeFilters += listOf("en", "ru", "uk")

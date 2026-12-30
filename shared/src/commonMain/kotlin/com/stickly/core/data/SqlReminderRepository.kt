@@ -128,7 +128,8 @@ internal class SqlReminderRepository(
                 folders.lastInsertId().executeAsOne()
             }
             folders.exists(folder.id).executeAsOne() -> folder.id.also {
-                folders.updateFolder(name = folder.name, color = folder.color.name, position = folder.position.toLong(), id = it)
+                folders.updateFolder(name = folder.name, color = folder.color.name, position = folder.position.toLong(),
+                    sound = folder.sound?.encode(), id = it)
             }
             else -> folder.id.also { insert(folder, it) }
         }
@@ -218,7 +219,7 @@ internal class SqlReminderRepository(
     private fun Reminder.livingFolder(): Long? = folderId?.takeIf { folders.exists(it).executeAsOne() }
 
     private fun insert(f: Folder, id: Long?) {
-        folders.insertFolder(id, f.name, f.color.name, f.position.toLong())
+        folders.insertFolder(id, f.name, f.color.name, f.position.toLong(), f.sound?.encode())
     }
 
     private fun insert(c: Completion, id: Long?) {
@@ -238,7 +239,8 @@ private fun localDateTime(seconds: Long): LocalDateTime = Instant.fromEpochSecon
 
 private fun toColor(name: String) = ReminderColor.entries.firstOrNull { it.name == name } ?: ReminderColor.CORAL
 
-private fun toFolder(id: Long, name: String, color: String, position: Long) = Folder(id, name, toColor(color), position.toInt())
+private fun toFolder(id: Long, name: String, color: String, position: Long, sound: String?) =
+    Folder(id, name, toColor(color), position.toInt(), ReminderSound.decode(sound))
 
 private fun toReminder(
     id: Long, title: String, notes: String, color: String, startDate: Long, timeOfDay: Long, allDay: Long,

@@ -67,32 +67,33 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /** Слова, по которым тест ходит по экранам, и житейские примеры. Эти же снимки идут в магазин. */
 class Demo(
     val lang: String, val vitamins: String, val dentist: String, val dentistNote: String, val clinic: String, val street: String, val food: String,
     val flowers: String, val call: String, val internet: String, val mum: String, val heat: String, val health: String, val home: String, val work: String,
     val calendar: String, val groups: String, val settings: String, val repeat: String, val month: String, val months: String, val every: String,
-    val season: String, val sound: String, val harp: String,
+    val season: String, val sound: String, val harp: String, val editGroup: String, val save: String,
 )
 
 private val En = Demo(
     "en", "Take vitamins", "Dentist appointment", "Bring the X-ray. Booking: https://clinic.example/visit/42", "Smile Dental", "5 Garden Street",
     "Buy food for Biscuit", "Water the plants", "Call with the designer", "Pay for the internet", "Mum’s birthday", "Send heating meter reading",
     "Health", "Home", "Work", "Calendar", "Groups", "Settings", "Repeat", "Month", "Part of the year", "Every month, on day 25, 15 October to 30 April",
-    "Time of year", "Sound", "Harp",
+    "Time of year", "Sound", "Harp", "Edit group", "Save",
 )
 private val Uk = Demo(
     "uk", "Випити вітаміни", "Прийом у стоматолога", "Взяти знімок. Запис: https://clinic.example/visit/42", "Клініка", "Садова вулиця, 5",
     "Купити корм Барсику", "Полити квіти", "Дзвінок із дизайнером", "Оплатити інтернет", "День народження мами", "Передати показання тепла",
     "Здоров’я", "Дім", "Робота", "Календар", "Групи", "Налаштування", "Повтор", "Місяць", "Частина року", "Щомісяця, 25-го, з 15 жовтня по 30 квітня",
-    "Період року", "Звук", "Арфа",
+    "Період року", "Звук", "Арфа", "Змінити групу", "Зберегти",
 )
 private val Ru = Demo(
     "ru", "Выпить витамины", "Приём у стоматолога", "Взять снимок. Запись: https://clinic.example/visit/42", "Клиника", "Садовая улица, 5",
     "Купить корм Барсику", "Полить цветы", "Созвон с дизайнером", "Оплатить интернет", "День рождения мамы", "Передать показания тепла",
     "Здоровье", "Дом", "Работа", "Календарь", "Группы", "Настройки", "Повтор", "Месяц", "Часть года", "Каждый месяц, 25-го, с 15 октября по 30 апреля",
-    "Период года", "Звук", "Арфа",
+    "Период года", "Звук", "Арфа", "Изменить группу", "Сохранить",
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -107,6 +108,7 @@ abstract class LocalizedScreens(private val d: Demo) {
     private val clock = object : Clock { override fun now(): Instant = now }
     private var link by mutableStateOf<DeepLink?>(null)
     private val played = mutableListOf<ReminderSound>()
+    private lateinit var repo: FakeReminderRepository
     private val bridge = object : PlatformBridge {
         override fun reliabilityIssues() = emptyList<ReliabilityIssue>()
         override fun fix(issue: ReliabilityIssue) = Unit
@@ -120,7 +122,7 @@ abstract class LocalizedScreens(private val d: Demo) {
             override val muted = false
             override fun play(sound: ReminderSound) { played += sound }
             override fun stop() = Unit
-            override suspend fun pick(source: SoundSource) = SoundPick.Failed
+            override suspend fun pick(source: SoundSource, current: ReminderSound) = SoundPick.Failed
         }
     }
 
@@ -152,7 +154,7 @@ abstract class LocalizedScreens(private val d: Demo) {
 
     private fun start(fontScale: Float = 1f) {
         val history = listOf(Completion(50, 2, LocalDateTime.parse("2026-12-22T09:00"), at("2026-12-22T09:12")))
-        val service = ReminderService(FakeReminderRepository(reminders, history, folders), { }, clock) { zone }
+        val service = ReminderService(FakeReminderRepository(reminders, history, folders).also { repo = it }, { }, clock) { zone }
         runBlocking { service.resync() }
         if (fontScale != 1f) { RuntimeEnvironment.setFontScale(fontScale); rule.activityRule.scenario.recreate() }
         rule.setContent { SticklyApp(service, bridge, link, { link = null }) }
@@ -190,9 +192,24 @@ abstract class LocalizedScreens(private val d: Demo) {
     @Test fun sound() {
         start(); link = DeepLink.Open(3); settle()
         rule.onNodeWithText(d.sound).performScrollTo().performClick(); settle()
-        rule.onNodeWithText(d.harp).performClick(); settle()
+        rule.onNodeWithText(d.harp).performScrollTo().performClick(); settle()
         assertEquals(listOf<ReminderSound>(ReminderSound.BuiltIn(BuiltInSound.HARP)), played)
         shot("dark_sound")
+    }
+
+    /** Звук группы слышат её напоминания без своего звука. */
+    @Config(qualifiers = "+h1000dp-night")
+    @Test fun groupSound() {
+        start(); settle()
+        tab(d.groups)
+        rule.onNodeWithText(d.health).performClick(); settle()
+        rule.onNodeWithContentDescription(d.editGroup).performClick(); settle()
+        rule.onNodeWithText(d.sound).performClick(); settle()
+        rule.onNodeWithText(d.harp).performScrollTo().performClick(); settle()
+        ShadowDialog.getLatestDialog().let { sheet -> rule.runOnUiThread { sheet.onBackPressed() } }; settle()
+        shot("dark_group_sound")
+        rule.onNodeWithText(d.save).performClick(); settle()
+        assertEquals(ReminderSound.BuiltIn(BuiltInSound.HARP), runBlocking { repo.getFolders() }.first { it.id == 1L }.sound)
     }
 
     @Config(qualifiers = "+h1100dp")

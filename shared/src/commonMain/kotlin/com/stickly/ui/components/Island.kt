@@ -60,8 +60,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Карточка-остров для группы строк. */
 @Composable
-fun Island(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(SticklyShapes.island).background(SticklyTheme.colors.island), content = content)
+fun Island(modifier: Modifier = Modifier, color: Color = SticklyTheme.colors.island, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().clip(SticklyShapes.island).background(color), content = content)
 }
 
 /** Разделитель между строками острова. [inset] — под заголовок строки со значком. */

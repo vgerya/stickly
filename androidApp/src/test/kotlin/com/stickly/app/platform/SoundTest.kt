@@ -3,9 +3,16 @@ package com.stickly.app.platform
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
+import android.provider.Settings
+import com.stickly.app.sound.AndroidSoundServices
 import com.stickly.core.model.BuiltInSound
+import com.stickly.core.model.Folder
 import com.stickly.core.model.ReminderSound
+import com.stickly.ui.sound.SoundPick
+import com.stickly.ui.sound.SoundSource
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import kotlin.test.assertContentEquals
@@ -14,6 +21,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +66,45 @@ class SoundTest {
         assertEquals("Напоминания: Арфа", channel(2).name.toString())
         assertNull(channel(3).sound)
         (1L..4L).forEach { assertEquals(NotificationManager.IMPORTANCE_HIGH, channel(it).importance); assertTrue(shown(it).rings()) }
+    }
+
+    @Test fun `свой звук главнее звука группы, а он — общего`() {
+        val gong = ReminderSound.BuiltIn(BuiltInSound.GONG)
+        val folder = runBlocking { app.repository.saveFolder(Folder(name = "Дом", sound = gong)) }
+        assertEquals(gong, runBlocking { app.repository.getFolders() }.single().sound)
+        put(1, null); put(2, harp); put(3, null)
+        runBlocking { app.graph.service.moveToFolder(listOf(1, 2), folder) }
+        assertEquals(listOf("reminders.gong", "reminders.harp", "reminders"), listOf(1L, 2L, 3L).map { shown(it).channelId })
+        // Смахнули: возвращается из слепка, с тем же звуком.
+        assertEquals(gong, ReminderNotifications(app).unpack(shown(1))?.groupSound)
+        runBlocking { app.graph.service.saveFolder(Folder(folder, "Дом", sound = ReminderSound.Silent)) }
+        assertEquals("reminders.silent", shown(1).channelId)
+        assertEquals(false, shown(1).rings())
+        runBlocking { app.graph.service.deleteFolder(folder) }
+        assertEquals("reminders", shown(1).channelId)
+    }
+
+    @Test fun `список звуков телефона открывается как в настройках, ответы понимаем`() = runBlocking<Unit>(Dispatchers.Unconfined) {
+        val services = AndroidSoundServices(app) {}
+        val slack = Uri.parse("content://media/external/audio/media/7")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(slack) { ByteArrayInputStream(ByteArray(3_000) { 1 }) }
+        var asked: Intent? = null
+        suspend fun answer(current: ReminderSound, data: Intent?): SoundPick {
+            services.attach(this) { asked = it; services.onAnswer(data) }
+            return services.pick(SoundSource.PHONE, current)
+        }
+        fun chosen(uri: Uri?) = Intent().putExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, uri)
+        fun existing() = asked!!.extras!!.get(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI)
+
+        assertEquals(SoundPick.Picked(ReminderSound.Phone), answer(ReminderSound.Silent, chosen(Settings.System.DEFAULT_NOTIFICATION_URI)))
+        assertEquals(RingtoneManager.TYPE_NOTIFICATION, asked!!.getIntExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, 0))
+        assertNull(existing())
+        assertEquals(SoundPick.Picked(ReminderSound.Silent), answer(ReminderSound.Phone, chosen(null)))
+        assertEquals(Settings.System.DEFAULT_NOTIFICATION_URI, existing())
+        assertEquals(SoundPick.Cancelled, answer(ReminderSound.Phone, null))
+        val picked = (answer(ReminderSound.Phone, chosen(slack)) as SoundPick.Picked).sound
+        answer(picked, null)
+        assertEquals(slack, existing())
     }
 
     @Test fun `звуки из набора есть в приложении`() {

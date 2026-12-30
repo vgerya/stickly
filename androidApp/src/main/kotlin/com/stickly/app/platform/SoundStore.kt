@@ -35,6 +35,9 @@ class SoundStore(private val context: Context) {
         ReminderSound.Phone, ReminderSound.Silent -> null
     }
 
+    /** Откуда скопировали: в списке телефона будет отмечена та же мелодия. */
+    fun source(sound: ReminderSound.Custom): Uri? = prefs.getString("from:${sound.file}", null)?.let(Uri::parse)
+
     /** Скопировать мелодию к себе. Имя — от содержимого: одна и та же второй раз места не займёт. */
     fun import(source: Uri, title: String): ReminderSound.Custom? = try {
         val bytes = context.contentResolver.openInputStream(source)?.use { input ->
@@ -43,7 +46,7 @@ class SoundStore(private val context: Context) {
             while (size < limited.size) { val n = input.read(limited, size, limited.size - size); if (n < 0) break; size += n }
             if (size in 1..MAX_BYTES) limited.copyOf(size) else null
         }
-        val type = context.contentResolver.getType(source).orEmpty()
+        val type = runCatching { context.contentResolver.getType(source) }.getOrNull().orEmpty() // нужен только для расширения
         if (bytes == null) null else {
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).take(10).joinToString("") { "%02x".format(it) }
             val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type)?.lowercase()?.filter { it in 'a'..'z' || it in '0'..'9' }
@@ -55,6 +58,7 @@ class SoundStore(private val context: Context) {
                 part.writeBytes(bytes)
                 if (!part.renameTo(target)) throw IOException("не переименовать $part")
             }
+            prefs.edit { putString("from:$name", source.toString()) }
             ReminderSound.Custom(name, title.replace('\n', ' ').take(MAX_TITLE))
         }
     } catch (e: IOException) {

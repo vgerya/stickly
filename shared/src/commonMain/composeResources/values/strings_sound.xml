@@ -3,11 +3,14 @@
     <string name="sound_title">Sound</string>
     <string name="sound_default">Same as in settings: %1$s</string>
     <string name="sound_settings">Reminder sound</string>
-    <string name="sound_settings_text">You can choose a different one for any reminder</string>
+    <string name="sound_settings_text">For all reminders. A group or a single reminder can have its own</string>
     <string name="sound_phone">Standard notification sound</string>
     <string name="sound_silent">No sound</string>
     <string name="sound_custom">Your own sound</string>
-    <string name="sound_pick_ringtone">Phone ringtone…</string>
+    <string name="sound_pick_phone">Phone sounds…</string>
+    <string name="sound_pick_phone_text">The standard list from your phone settings</string>
+    <string name="sound_own_title">Stickly sounds</string>
+    <string name="sound_from_group">Same as in “%1$s”: %2$s</string>
     <string name="sound_pick_file">Music file…</string>
     <string name="sound_failed">Couldn’t use this sound. Choose another one, or an audio file up to 10 MB</string>
     <string name="sound_muted">Your phone is on silent, so you won’t hear a preview</string>

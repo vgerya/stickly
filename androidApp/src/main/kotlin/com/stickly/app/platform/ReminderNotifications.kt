@@ -59,7 +59,8 @@ class ReminderNotifications(private val context: Context) {
         is ReminderSound.Custom -> "$CHANNEL.file.${sound.file}"
     }
 
-    private fun soundOf(reminder: Reminder): ReminderSound = reminder.sound ?: sounds.default
+    /** Свой звук главнее звука группы, а тот — общего. */
+    private fun soundOf(item: PinnedItem): ReminderSound = item.reminder.sound ?: item.groupSound ?: sounds.default
 
     /** Канал со звуком напоминания. Мелодия пропала или канал выключили в настройках телефона — основной: висеть важнее. */
     private fun ensureChannel(sound: ReminderSound): String {
@@ -95,7 +96,7 @@ class ReminderNotifications(private val context: Context) {
     /** Меняется, только когда меняется видимое содержимое или то, на что действуют кнопки. */
     fun contentKey(item: PinnedItem): String = with(item.reminder) {
         "$title|$notes|$color|$allDay|${item.state.occurrence}|${item.state.eventAt}|${item.state.missed}|${Intents.tokenOf(this)}|$folderId" +
-            (place?.let { "|${it.name}" } ?: "") + languageKey() + soundOf(this).let { if (it == ReminderSound.Phone) "" else "|${channelId(it)}" }
+            (place?.let { "|${it.name}" } ?: "") + languageKey() + soundOf(item).let { if (it == ReminderSound.Phone) "" else "|${channelId(it)}" }
     }
 
     /** Сменили язык — перерисовываем. Без места, по-русски и с обычным звуком ключ прежний: после обновления висящее не перевыпускается зря. */
@@ -108,7 +109,7 @@ class ReminderNotifications(private val context: Context) {
         val line = subtitle(item) + (reminder.place?.let { " · ${it.name}" } ?: "")
         val notes = reminder.notes.trim()
         val content = pack(item)
-        return base(alert, if (plain) CHANNEL else ensureChannel(soundOf(reminder)))
+        return base(alert, if (plain) CHANNEL else ensureChannel(soundOf(item)))
             .setContentTitle(title)
             .setContentText(if (notes.isEmpty()) line else "$line · ${notes.replace('\n', ' ')}")
             .setStyle(NotificationCompat.BigTextStyle().bigText(if (notes.isEmpty()) line else "$line\n$notes"))
@@ -198,6 +199,7 @@ class ReminderNotifications(private val context: Context) {
         // Только название, оно и так на виду: адрес и координаты из уведомления прочли бы часы и другие слушатели.
         r.place?.let { putString("placeName", it.name) }
         r.sound?.let { putString("sound", it.encode()) }
+        item.groupSound?.let { putString("groupSound", it.encode()) }
         putString("occurrence", item.state.occurrence.toString())
         putInt("missed", item.state.missed)
         putString("eventAt", item.state.eventAt.toString())
@@ -229,6 +231,7 @@ class ReminderNotifications(private val context: Context) {
                 sound = ReminderSound.decode(content.getString("sound")),
             ),
             PinnedState(occurrence, content.getInt("missed"), Instant.parse(text("eventAt")), Instant.parse(text("pinnedAt"))),
+            ReminderSound.decode(content.getString("groupSound")),
         )
     }.getOrNull()
 

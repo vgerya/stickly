@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.stickly.core.engine.ReminderPlatform
+import com.stickly.core.model.Folder
 import com.stickly.core.model.Reminder
+import com.stickly.core.model.ReminderSound
 import com.stickly.core.shade.PinnedItem
 import com.stickly.core.shade.ShadePlanner
 import com.stickly.core.shade.ShadeSnapshot
@@ -40,6 +42,7 @@ class AndroidReminderPlatform(
     private val notifications = ReminderNotifications(context)
     private val rings = RingStore(context)
     private val wakes = WakeScheduler(context)
+    private var groupSounds: Map<Long, ReminderSound> = emptyMap()
     private val repost = ConcurrentHashMap.newKeySet<String>()
 
     /** Уведомление смахнули: следующий sync вернёт его, даже если система ещё числит его активным. */
@@ -49,6 +52,10 @@ class AndroidReminderPlatform(
 
     override suspend fun hanging(): List<Reminder> = withContext(dispatcher) {
         manager.activeNotifications.mapNotNull { notifications.unpack(it.notification)?.reminder }
+    }
+
+    override fun groups(folders: List<Folder>) {
+        groupSounds = folders.mapNotNull { f -> f.sound?.let { f.id to it } }.toMap()
     }
 
     override fun syncFailed(cause: Exception) {
@@ -64,7 +71,7 @@ class AndroidReminderPlatform(
         try {
             val snapshot = ShadeSnapshot.of(reminders, now, zone) { id, e ->
                 Log.e(TAG, "Не удалось рассчитать напоминание $id", e)
-            }
+            }.let { s -> s.copy(pinned = s.pinned.map { it.copy(groupSound = groupSounds[it.reminder.folderId]) }) }
             val stale = shown?.let { quietly("узнать срок виджета") { it.staleAt(now, zone) } }
             // Сначала будильник: что бы ни случилось со шторкой, следующее пробуждение уже назначено.
             val alarmFailure = runCatching {

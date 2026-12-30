@@ -1,0 +1,2 @@
+-- 1.4.0 → 1.4.1: звук группы. NULL — как в настройках.
+ALTER TABLE folder ADD COLUMN sound TEXT DEFAULT NULL;

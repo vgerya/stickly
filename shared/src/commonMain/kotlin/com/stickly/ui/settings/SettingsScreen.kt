@@ -96,7 +96,7 @@ fun SettingsScreen(
                     )
                 }
                 if (picking) SoundSheet(
-                    sound, sounds, forReminder = false, onSelect = { if (it != null) sounds.setDefault(it) }, onDismiss = { picking = false },
+                    sound, sounds, inherited = null, onSelect = { if (it != null) sounds.setDefault(it) }, onDismiss = { picking = false },
                 )
             }
             if (onAddWidget != null) {

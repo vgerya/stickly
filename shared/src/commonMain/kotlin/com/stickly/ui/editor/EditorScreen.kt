@@ -88,6 +88,7 @@ import com.stickly.ui.format.timeText
 import com.stickly.ui.place.PlacePicker
 import com.stickly.ui.place.PlaceServices
 import com.stickly.ui.sound.SoundServices
+import com.stickly.ui.sound.InheritedSound
 import com.stickly.ui.sound.SoundSheet
 import com.stickly.ui.sound.soundName
 import com.stickly.ui.theme.SticklySpacing
@@ -260,7 +261,7 @@ fun EditorScreen(
                     val default by sounds.default.collectAsState()
                     Island {
                         SettingRow(
-                            stringResource(Res.string.sound_title), icon = Icons.Rounded.MusicNote, value = soundName(form.sound ?: default),
+                            stringResource(Res.string.sound_title), icon = Icons.Rounded.MusicNote, value = soundName(form.sound ?: folders?.find { it.id == form.folderId }?.sound ?: default),
                             onClick = { focus.clearFocus(); pickingSound = true },
                         )
                     }
@@ -283,7 +284,10 @@ fun EditorScreen(
     } }
 
     if (pickingSound && sounds != null) SoundSheet(
-        draft?.sound, sounds, forReminder = true, onSelect = { draft = draft?.copy(sound = it) }, onDismiss = { pickingSound = false },
+        draft?.sound, sounds,
+        inherited = folders?.find { it.id == draft?.folderId }?.let { f -> f.sound?.let { InheritedSound(it, f.name) } }
+            ?: InheritedSound(sounds.default.collectAsState().value),
+        onSelect = { draft = draft?.copy(sound = it) }, onDismiss = { pickingSound = false },
     )
     if (leaving) LeaveDialog(
         canSave = draft?.canSave == true,

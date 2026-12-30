@@ -3,11 +3,12 @@ package com.stickly.core.shade
 import com.stickly.core.engine.PinnedState
 import com.stickly.core.engine.ReminderEngine
 import com.stickly.core.model.Reminder
+import com.stickly.core.model.ReminderSound
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 
-/** Напоминание, которое сейчас должно висеть, и что у него показать. */
-data class PinnedItem(val reminder: Reminder, val state: PinnedState)
+/** Напоминание, которое сейчас должно висеть, и что у него показать. [groupSound] — звук его группы, если задан. */
+data class PinnedItem(val reminder: Reminder, val state: PinnedState, val groupSound: ReminderSound? = null)
 
 /** Порядок висящих: закрепившиеся последними — первыми. Общий для шторки и виджета. */
 val FreshestFirst: Comparator<PinnedItem> =

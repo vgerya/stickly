@@ -6,6 +6,8 @@ data class Folder(
     val name: String,
     val color: ReminderColor = ReminderColor.CORAL,
     val position: Int = 0,
+    /** Чем звенят напоминания группы, у которых нет своего звука; null — как в настройках. */
+    val sound: ReminderSound? = null,
 ) {
     companion object {
         const val MAX_NAME_LENGTH = 40

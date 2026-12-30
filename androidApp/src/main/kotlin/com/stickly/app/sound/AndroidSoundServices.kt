@@ -31,7 +31,7 @@ class AndroidSoundServices(private val context: Context, private val onDefaultCh
 
     private var owner: Any? = null
     private var launch: ((Intent) -> Unit)? = null
-    private var pending: CompletableDeferred<Uri?>? = null
+    private var pending: CompletableDeferred<Intent?>? = null
 
     override val default: StateFlow<ReminderSound> get() = current
 
@@ -91,38 +91,52 @@ class AndroidSoundServices(private val context: Context, private val onDefaultCh
     }
 
     fun onAnswer(data: Intent?) {
-        @Suppress("DEPRECATION")
-        val picked = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) as Uri?
-        pending?.complete(picked ?: data?.data)
+        pending?.complete(data)
         pending = null
     }
 
-    override suspend fun pick(source: SoundSource): SoundPick {
+    override suspend fun pick(source: SoundSource, current: ReminderSound): SoundPick {
         val show = launch ?: return SoundPick.Failed
-        val answer = CompletableDeferred<Uri?>()
+        val answer = CompletableDeferred<Intent?>()
         pending?.complete(null)
         pending = answer
         try {
-            show(intent(source))
+            show(intent(source, current))
         } catch (e: RuntimeException) { // нет такого экрана
             Log.w("Stickly", "Не открыть выбор мелодии", e)
             pending = null
             return SoundPick.Failed
         }
-        val uri = answer.await() ?: return SoundPick.Cancelled
+        val data = answer.await() ?: return SoundPick.Cancelled
+        val uri = if (source == SoundSource.FILES) data.data ?: return SoundPick.Cancelled else {
+            if (!data.hasExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)) return SoundPick.Cancelled
+            @Suppress("DEPRECATION")
+            data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) as Uri? ?: return SoundPick.Picked(ReminderSound.Silent)
+        }
+        // «Стандартный звук»: он и дальше должен меняться вместе с настройкой телефона, поэтому не копируем.
+        if (uri == Settings.System.DEFAULT_NOTIFICATION_URI) return SoundPick.Picked(ReminderSound.Phone)
         return withContext(Dispatchers.IO) { store.import(uri, title(uri, source)) }?.let(SoundPick::Picked) ?: SoundPick.Failed
     }
 
-    private fun intent(source: SoundSource) = when (source) {
-        SoundSource.RINGTONES -> Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
-            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
-            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+    private fun intent(source: SoundSource, current: ReminderSound) = when (source) {
+        SoundSource.PHONE -> Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, Settings.System.DEFAULT_NOTIFICATION_URI)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+            .putExtra(
+                RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                when (current) {
+                    ReminderSound.Silent -> null
+                    is ReminderSound.Custom -> store.source(current)
+                    else -> Settings.System.DEFAULT_NOTIFICATION_URI
+                },
+            )
         SoundSource.FILES -> Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*")
     }
 
     private fun title(uri: Uri, source: SoundSource): String = runCatching {
-        if (source == SoundSource.RINGTONES) RingtoneManager.getRingtone(context, uri)?.getTitle(context)
+        if (source == SoundSource.PHONE) RingtoneManager.getRingtone(context, uri)?.getTitle(context)
         else context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0)?.substringBeforeLast('.') else null
         }

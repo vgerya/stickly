@@ -259,7 +259,7 @@ private fun Screens(
         val gap = when (top) { null -> 80.dp; is Overlay.Editor -> 72.dp; is Overlay.Settings -> 0.dp; is Overlay.Group -> 80.dp }
         AppSnackbar(vm, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.ime.union(bottom).only(WindowInsetsSides.Bottom)).padding(bottom = gap))
     }
-    Sheets(service, vm, nav, list, bridge.places, close)
+    Sheets(service, vm, nav, list, bridge.places, bridge.sounds, close)
 }
 
 /** Действия карточек одинаковы в «Списке» и в группе; [folderId] — куда попадёт созданное отсюда. */
@@ -321,10 +321,10 @@ private fun Tabs(
 }
 
 @Composable
-private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?, places: PlaceServices?, closeScreen: (Int) -> Unit) {
+private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, list: ReminderListState?, places: PlaceServices?, sounds: SoundServices?, closeScreen: (Int) -> Unit) {
     val sheet = nav.sheet ?: return
     if (sheet.kind == Sheet.Kind.GROUP_NEW || sheet.kind == Sheet.Kind.GROUP_EDIT || sheet.kind == Sheet.Kind.GROUP_ADD) {
-        GroupSheets(sheet, vm, nav, list)
+        GroupSheets(sheet, vm, nav, list, sounds)
         return
     }
     val noMaps = stringResource(Res.string.place_no_maps)
@@ -366,16 +366,16 @@ private fun Sheets(service: ReminderService, vm: AppViewModel, nav: Navigator, l
 }
 
 @Composable
-private fun GroupSheets(sheet: Sheet, vm: AppViewModel, nav: Navigator, list: ReminderListState?) {
+private fun GroupSheets(sheet: Sheet, vm: AppViewModel, nav: Navigator, list: ReminderListState?, sounds: SoundServices?) {
     val state = list ?: return
     var shown by remember(sheet) { mutableStateOf<Folder?>(null) }
     val folder = shown ?: state.folder(sheet.targetId)?.also { shown = it }
     val dismiss = { nav.dismiss(sheet) }
     when {
         // Из созданной группы сразу видно, как её наполнить.
-        sheet.kind == Sheet.Kind.GROUP_NEW -> GroupEditSheet(null, state.folders, dismiss, vm::saveFolder, nav::openGroup)
+        sheet.kind == Sheet.Kind.GROUP_NEW -> GroupEditSheet(null, state.folders, dismiss, vm::saveFolder, nav::openGroup, sounds)
         folder == null -> LaunchedEffect(sheet) { nav.dismiss(sheet) }
-        sheet.kind == Sheet.Kind.GROUP_EDIT -> GroupEditSheet(folder, state.folders, dismiss, vm::saveFolder, {})
+        sheet.kind == Sheet.Kind.GROUP_EDIT -> GroupEditSheet(folder, state.folders, dismiss, vm::saveFolder, {}, sounds)
         else -> AddExistingSheet(folder, state, dismiss) { vm.moveToFolder(it, folder) }
     }
 }

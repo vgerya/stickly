@@ -2,7 +2,9 @@ CREATE TABLE folder (
   id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   color TEXT NOT NULL,
-  position INTEGER NOT NULL
+  position INTEGER NOT NULL,
+  -- новые колонки — только в конец и вместе с миграцией
+  sound TEXT DEFAULT NULL
 );
 
 selectAll:
@@ -15,13 +17,13 @@ exists:
 SELECT EXISTS(SELECT 1 FROM folder WHERE id = ?);
 
 insertFolder:
-INSERT INTO folder(id, name, color, position) VALUES (?, ?, ?, ?);
+INSERT INTO folder(id, name, color, position, sound) VALUES (?, ?, ?, ?, ?);
 
 nextPosition:
 SELECT coalesce(max(position) + 1, 0) FROM folder;
 
 updateFolder:
-UPDATE folder SET name = :name, color = :color, position = :position WHERE id = :id;
+UPDATE folder SET name = :name, color = :color, position = :position, sound = :sound WHERE id = :id;
 
 deleteFolder:
 DELETE FROM folder WHERE id = ?;

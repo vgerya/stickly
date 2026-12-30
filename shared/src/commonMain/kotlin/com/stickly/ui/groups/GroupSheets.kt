@@ -20,11 +20,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.stickly.core.engine.SaveFolderResult
 import com.stickly.core.model.Folder
 import com.stickly.core.model.ReminderColor
+import com.stickly.core.model.ReminderSound
 import com.stickly.res.Res
 import com.stickly.res.editor_cancel
 import com.stickly.res.editor_save
@@ -64,15 +69,22 @@ import com.stickly.res.group_now_in
 import com.stickly.res.groups_create
 import com.stickly.res.groups_new
 import com.stickly.res.groups_none
+import com.stickly.res.sound_title
 import com.stickly.ui.components.AdaptiveButtonRow
 import com.stickly.ui.components.ChipGroup
 import com.stickly.ui.components.ColorPicker
+import com.stickly.ui.components.Island
+import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.SticklyBottomSheet
 import com.stickly.ui.components.SticklyButton
 import com.stickly.ui.components.SticklyButtonStyle
 import com.stickly.ui.list.ReminderItem
 import com.stickly.ui.list.ReminderListState
 import com.stickly.ui.rememberSheetCloser
+import com.stickly.ui.sound.InheritedSound
+import com.stickly.ui.sound.SoundServices
+import com.stickly.ui.sound.SoundSheet
+import com.stickly.ui.sound.soundName
 import com.stickly.ui.theme.SticklyShapes
 import com.stickly.ui.theme.SticklySizes
 import com.stickly.ui.theme.SticklySpacing
@@ -89,13 +101,16 @@ internal fun freeColor(folders: List<Folder>): ReminderColor =
 @Composable
 fun GroupEditSheet(
     folder: Folder?, folders: List<Folder>, onDismiss: () -> Unit,
-    onSave: suspend (Folder) -> SaveFolderResult?, onSaved: (Long) -> Unit,
+    onSave: suspend (Folder) -> SaveFolderResult?, onSaved: (Long) -> Unit, sounds: SoundServices? = null,
 ) {
     val closer = rememberSheetCloser(onDismiss)
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
+    val keyboard = LocalFocusManager.current
     var name by rememberSaveable { mutableStateOf(folder?.name.orEmpty()) }
     var color by rememberSaveable { mutableStateOf(folder?.color ?: freeColor(folders)) }
+    var sound by rememberSaveable { mutableStateOf(folder?.sound?.encode()) }
+    var pickingSound by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val taken = folders.any { it.id != folder?.id && Folder.sameName(it.name, name) }
     val valid = Folder.cleanName(name).isNotEmpty() && !taken
@@ -104,10 +119,18 @@ fun GroupEditSheet(
         if (busy || !valid) return
         busy = true
         scope.launch {
-            val result = onSave((folder ?: Folder(name = name)).copy(name = name, color = color))
+            val result = onSave((folder ?: Folder(name = name)).copy(name = name, color = color, sound = ReminderSound.decode(sound)))
             busy = false
             if (result is SaveFolderResult.Saved) closer.close { onSaved(result.id) }
         }
+    }
+    // Один лист сменяет другой: стопка из двух путает, какой из них закрывает жест «назад».
+    if (pickingSound && sounds != null) {
+        SoundSheet(
+            ReminderSound.decode(sound), sounds, InheritedSound(sounds.default.collectAsState().value),
+            onSelect = { sound = it?.encode() }, onDismiss = { pickingSound = false },
+        )
+        return
     }
     SticklyBottomSheet(stringResource(if (folder == null) Res.string.groups_new else Res.string.group_edit), onDismiss, sheetState = closer.state) {
         Column(
@@ -116,12 +139,21 @@ fun GroupEditSheet(
         ) {
             GroupNameField(name, { name = it }, taken, ::save, Modifier.focusRequester(focus))
             ColorPicker(color, { color = it })
+            if (sounds != null) {
+                val default by sounds.default.collectAsState()
+                Island(color = SticklyTheme.colors.inset) {
+                    SettingRow(
+                        stringResource(Res.string.sound_title), icon = Icons.Rounded.MusicNote,
+                        value = soundName(ReminderSound.decode(sound) ?: default), onClick = { keyboard.clearFocus(); pickingSound = true },
+                    )
+                }
+            }
             AdaptiveButtonRow {
                 SticklyButton(stringResource(Res.string.editor_cancel), { closer.close {} }, style = SticklyButtonStyle.SECONDARY)
                 SticklyButton(stringResource(if (folder == null) Res.string.groups_create else Res.string.editor_save), ::save, enabled = valid && !busy)
             }
         }
-        if (folder == null) LaunchedEffect(Unit) { focus.requestFocus() }
+        if (folder == null && name.isEmpty()) LaunchedEffect(Unit) { focus.requestFocus() }
     }
 }
 

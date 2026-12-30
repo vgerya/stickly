@@ -14,13 +14,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -51,7 +51,10 @@ import com.stickly.res.sound_marimba
 import com.stickly.res.sound_muted
 import com.stickly.res.sound_phone
 import com.stickly.res.sound_pick_file
-import com.stickly.res.sound_pick_ringtone
+import com.stickly.res.sound_from_group
+import com.stickly.res.sound_own_title
+import com.stickly.res.sound_pick_phone
+import com.stickly.res.sound_pick_phone_text
 import com.stickly.res.sound_signal
 import com.stickly.res.sound_silent
 import com.stickly.res.sound_title
@@ -63,10 +66,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-enum class SoundSource { RINGTONES, FILES }
+enum class SoundSource { PHONE, FILES }
 
 sealed interface SoundPick {
-    data class Picked(val sound: ReminderSound.Custom) : SoundPick
+    data class Picked(val sound: ReminderSound) : SoundPick
     data object Cancelled : SoundPick
     data object Failed : SoundPick
 }
@@ -80,7 +83,8 @@ interface SoundServices {
     val muted: Boolean
     fun play(sound: ReminderSound)
     fun stop()
-    suspend fun pick(source: SoundSource): SoundPick
+    /** [current] будет отмечен в списке телефона. */
+    suspend fun pick(source: SoundSource, current: ReminderSound): SoundPick
 }
 
 @Composable
@@ -103,13 +107,15 @@ fun soundName(sound: ReminderSound): String = when (sound) {
     )
 }
 
-/** Тап и выбирает, и проигрывает, поэтому лист не закрывается сам. [forReminder] добавляет «Как в настройках» (null). */
+/** Что прозвучит, если своего звука нет: у напоминания — звук группы [group], у группы — общий. */
+data class InheritedSound(val sound: ReminderSound, val group: String? = null)
+
+/** Тап и выбирает, и проигрывает, поэтому лист не закрывается сам. [inherited] добавляет строку «Как у группы / в настройках» (null). */
 @Composable
 fun SoundSheet(
-    selected: ReminderSound?, sounds: SoundServices, forReminder: Boolean, onSelect: (ReminderSound?) -> Unit, onDismiss: () -> Unit,
+    selected: ReminderSound?, sounds: SoundServices, inherited: InheritedSound?, onSelect: (ReminderSound?) -> Unit, onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val default by sounds.default.collectAsState()
     val select by rememberUpdatedState(onSelect)
     var failed by remember { mutableStateOf(false) }
     DisposableEffect(sounds) { onDispose { sounds.stop() } }
@@ -117,12 +123,12 @@ fun SoundSheet(
     fun choose(sound: ReminderSound?) {
         failed = false
         select(sound)
-        sounds.play(sound ?: default)
+        (sound ?: inherited?.sound)?.let(sounds::play)
     }
     fun pick(source: SoundSource) {
         sounds.stop()
         scope.launch {
-            when (val result = sounds.pick(source)) {
+            when (val result = sounds.pick(source, selected ?: inherited?.sound ?: ReminderSound.Phone)) {
                 is SoundPick.Picked -> choose(result.sound)
                 SoundPick.Failed -> failed = true
                 SoundPick.Cancelled -> Unit
@@ -140,13 +146,27 @@ fun SoundSheet(
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
             )
             Column(Modifier.selectableGroup()) {
-                if (forReminder) SoundRow(stringResource(Res.string.sound_default, soundName(default)), selected == null) { choose(null) }
-                (selected as? ReminderSound.Custom)?.let { SoundRow(soundName(it), true) { choose(it) } }
-                BuiltInSound.entries.map(ReminderSound::BuiltIn).forEach { SoundRow(soundName(it), it == selected) { choose(it) } }
+                if (inherited != null) SoundRow(
+                    if (inherited.group == null) stringResource(Res.string.sound_default, soundName(inherited.sound))
+                    else stringResource(Res.string.sound_from_group, inherited.group, soundName(inherited.sound)),
+                    selected == null,
+                ) { choose(null) }
                 listOf(ReminderSound.Phone, ReminderSound.Silent).forEach { SoundRow(soundName(it), it == selected) { choose(it) } }
+                (selected as? ReminderSound.Custom)?.let { SoundRow(soundName(it), true) { choose(it) } }
+            }
+            SettingRow(
+                stringResource(Res.string.sound_pick_phone), icon = Icons.Rounded.Smartphone,
+                supportingText = stringResource(Res.string.sound_pick_phone_text), onClick = { pick(SoundSource.PHONE) },
+            )
+            IslandDivider()
+            Text(
+                stringResource(Res.string.sound_own_title), Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(Modifier.selectableGroup()) {
+                BuiltInSound.entries.map(ReminderSound::BuiltIn).forEach { SoundRow(soundName(it), it == selected) { choose(it) } }
             }
             IslandDivider()
-            SettingRow(stringResource(Res.string.sound_pick_ringtone), icon = Icons.Rounded.MusicNote, onClick = { pick(SoundSource.RINGTONES) })
             SettingRow(stringResource(Res.string.sound_pick_file), icon = Icons.Rounded.FolderOpen, onClick = { pick(SoundSource.FILES) })
         }
     }
