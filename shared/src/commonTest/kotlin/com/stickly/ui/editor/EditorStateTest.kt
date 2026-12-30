@@ -77,6 +77,18 @@ class EditorStateTest {
         assertNull(form.copy(seasonal = false).rule().season)
     }
 
+    @Test fun seasonWithExactDates() {
+        val form = on("2026-10-12").copy(repeat = RepeatKind.MONTHLY, seasonal = true, season = Season(10, 4, 15, 12))
+        val dates = OccurrenceCalculator.occurrences(form.date, form.recurrence).take(7).map { it.toString() }.toList()
+        assertEquals(listOf("2026-11-12", "2026-12-12", "2027-01-12", "2027-02-12", "2027-03-12", "2027-04-12", "2027-11-12"), dates)
+        assertEquals(form, EditorState.decode(form.encode()))
+        // 12-е число не попадает в промежуток с 15 по 30 октября никогда.
+        assertTrue(form.copy(season = Season(10, 10, 15, 30)).seasonEmpty)
+        // По 29 февраля — в обычный год по 28-е.
+        val daily = on("2027-02-27").copy(repeat = RepeatKind.DAILY, seasonal = true, season = Season(2, 2))
+        assertEquals(listOf("2027-02-27", "2027-02-28", "2028-02-01"), OccurrenceCalculator.occurrences(daily.date, daily.recurrence).take(3).map { it.toString() }.toList())
+    }
+
     @Test fun seasonThatNeverHappensCannotBeSaved() {
         val form = on("2026-06-10").copy(repeat = RepeatKind.MONTHLY, interval = 6, seasonal = true, season = Season(1, 4))
         assertTrue(form.seasonEmpty)

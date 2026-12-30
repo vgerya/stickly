@@ -21,7 +21,7 @@ class RecurrenceCodecTest {
         val days = listOf(emptySet(), setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY), DayOfWeek.entries.toSet())
         for (f in Frequency.entries) for (i in listOf(1, 3)) for (d in days) for (m in modes) for (e in ends) {
             val rule = Rule(f, i, d, m, e)
-            for (s in listOf(null, Season(9, 4), Season(3, 3))) rule.copy(season = s).let { assertEquals(it, RecurrenceCodec.decode(RecurrenceCodec.encode(it))) }
+            for (s in listOf(null, Season(9, 4), Season(3, 3), Season(10, 4, 15, 10), Season(2, 2, 20, 20))) rule.copy(season = s).let { assertEquals(it, RecurrenceCodec.decode(RecurrenceCodec.encode(it))) }
         }
         for (dates in listOf(emptySet(), setOf(LocalDate(2026, 2, 28)), setOf(LocalDate(2027, 1, 1), LocalDate(2026, 5, 9)))) {
             assertEquals(Recurrence.Dates(dates), RecurrenceCodec.decode(RecurrenceCodec.encode(Recurrence.Dates(dates))))
@@ -36,7 +36,8 @@ class RecurrenceCodecTest {
     @Test fun season() {
         val rule = Rule(Frequency.MONTHLY, season = Season(9, 4))
         assertEquals("rule;f=MONTHLY;s=9-4", RecurrenceCodec.encode(rule))
-        for (bad in listOf("", "9", "0-4", "9-13", "x-4", "-")) assertEquals(Rule(Frequency.MONTHLY), RecurrenceCodec.decode("rule;f=MONTHLY;s=$bad"), bad)
+        assertEquals("rule;f=MONTHLY;s=10.15-4.10", RecurrenceCodec.encode(Rule(Frequency.MONTHLY, season = Season(10, 4, 15, 10))))
+        for (bad in listOf("", "9", "0-4", "9-13", "x-4", "-", "9.31-4", "9.-4", "9.0-4.1", "2.30-3")) assertEquals(Rule(Frequency.MONTHLY), RecurrenceCodec.decode("rule;f=MONTHLY;s=$bad"), bad)
     }
 
     @Test fun garbage() {

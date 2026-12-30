@@ -89,11 +89,13 @@
     <string name="editor_saved_date_year">З’явиться %1$d %2$s %3$d, %4$s</string>
     <string name="editor_failed">Не вдалося. Спробуйте ще раз</string>
 
-    <!-- «Период года»: с какого месяца по какой повторять -->
-    <string name="editor_season">У які місяці</string>
+    <!-- «Период года»: с какого числа по какое повторять, каждый год -->
+    <string name="editor_season">Період року</string>
     <string name="editor_season_all">Увесь рік</string>
-    <string name="editor_season_part">Вибрати місяці</string>
-    <string name="editor_season_empty">У ці місяці повторів не буде. Змініть місяці або інтервал</string>
-    <string name="season_from">З місяця</string>
-    <string name="season_to">По місяць</string>
+    <string name="editor_season_part">Частина року</string>
+    <string name="editor_season_empty">У цей період повторів не буде. Змініть дати або інтервал</string>
+    <string name="season_from">З</string>
+    <string name="season_to">По</string>
+    <string name="season_day">Число</string>
+    <string name="season_month">Місяць</string>
 </resources>

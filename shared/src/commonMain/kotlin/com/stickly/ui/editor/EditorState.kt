@@ -80,7 +80,7 @@ data class EditorState(
     /** Цвет выбран руками (или был у сохранённого): группа его уже не меняет. */
     val colorChosen: Boolean = false,
     val place: Place? = null,
-    /** Повторять только в месяцы [season], каждый год. */
+    /** Повторять только в период [season], каждый год. */
     val seasonal: Boolean = false,
     /** null — ещё не выбирали, действует [seasonMonths] по умолчанию. */
     val season: Season? = null,
@@ -243,6 +243,7 @@ data class EditorState(
         folderId?.toString().orEmpty(), colorChosen.toString(),
         place?.name.orEmpty(), place?.address.orEmpty(), place?.point?.lat?.toString().orEmpty(), place?.point?.lon?.toString().orEmpty(),
         seasonal.toString(), season?.from?.toString().orEmpty(), season?.to?.toString().orEmpty(),
+        season?.fromDay?.toString().orEmpty(), season?.toDay?.toString().orEmpty(),
     )
 
     companion object {
@@ -324,7 +325,11 @@ data class EditorState(
                 place = place(parts.drop(18)),
                 // Периода года нет в черновике до 1.3.
                 seasonal = parts.getOrNull(22).toBoolean(),
-                season = parts.getOrNull(23)?.toIntOrNull()?.let { from -> parts.getOrNull(24)?.toIntOrNull()?.let { Season(from, it) } },
+                season = parts.getOrNull(23)?.toIntOrNull()?.let { from ->
+                    parts.getOrNull(24)?.toIntOrNull()?.let { to ->
+                        Season(from, to, parts.getOrNull(25)?.toIntOrNull() ?: 1, parts.getOrNull(26)?.toIntOrNull() ?: Season.daysIn(to))
+                    }
+                },
             )
         } catch (_: IllegalArgumentException) { null } catch (_: IndexOutOfBoundsException) { null }
     }

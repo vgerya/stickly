@@ -8,7 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -37,7 +41,10 @@ import com.stickly.ui.DeepLink
 import com.stickly.ui.PlatformBridge
 import com.stickly.ui.ReliabilityIssue
 import com.stickly.ui.SticklyApp
+import com.stickly.ui.components.SeasonPicker
+import com.stickly.ui.theme.SticklyTheme
 import java.io.File
+import kotlin.test.assertEquals
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -66,20 +73,20 @@ class Demo(
 private val En = Demo(
     "en", "Take vitamins", "Dentist appointment", "Bring the X-ray. Booking: https://clinic.example/visit/42", "Smile Dental", "5 Garden Street",
     "Buy food for Biscuit", "Water the plants", "Call with the designer", "Pay for the internet", "Mum’s birthday", "Send heating meter reading",
-    "Health", "Home", "Work", "Calendar", "Groups", "Settings", "Repeat", "Month", "Some months", "Every month, on day 25, September to April",
-    "Which months",
+    "Health", "Home", "Work", "Calendar", "Groups", "Settings", "Repeat", "Month", "Part of the year", "Every month, on day 25, 15 October to 30 April",
+    "Time of year",
 )
 private val Uk = Demo(
     "uk", "Випити вітаміни", "Прийом у стоматолога", "Взяти знімок. Запис: https://clinic.example/visit/42", "Клініка", "Садова вулиця, 5",
     "Купити корм Барсику", "Полити квіти", "Дзвінок із дизайнером", "Оплатити інтернет", "День народження мами", "Передати показання тепла",
-    "Здоров’я", "Дім", "Робота", "Календар", "Групи", "Налаштування", "Повтор", "Місяць", "Вибрати місяці", "Щомісяця, 25-го, з вересня по квітень",
-    "У які місяці",
+    "Здоров’я", "Дім", "Робота", "Календар", "Групи", "Налаштування", "Повтор", "Місяць", "Частина року", "Щомісяця, 25-го, з 15 жовтня по 30 квітня",
+    "Період року",
 )
 private val Ru = Demo(
     "ru", "Выпить витамины", "Приём у стоматолога", "Взять снимок. Запись: https://clinic.example/visit/42", "Клиника", "Садовая улица, 5",
     "Купить корм Барсику", "Полить цветы", "Созвон с дизайнером", "Оплатить интернет", "День рождения мамы", "Передать показания тепла",
-    "Здоровье", "Дом", "Работа", "Календарь", "Группы", "Настройки", "Повтор", "Месяц", "Выбрать месяцы", "Каждый месяц, 25-го, с сентября по апрель",
-    "В какие месяцы",
+    "Здоровье", "Дом", "Работа", "Календарь", "Группы", "Настройки", "Повтор", "Месяц", "Часть года", "Каждый месяц, 25-го, с 15 октября по 30 апреля",
+    "Период года",
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -120,7 +127,7 @@ abstract class LocalizedScreens(private val d: Demo) {
     private val reminders = listOf(
         item(1, d.dentist, "2026-12-25T14:30", ReminderColor.CORAL, 1, notes = d.dentistNote, place = Place(d.clinic, d.street, GeoPoint(50.4501, 30.5234))),
         item(2, d.vitamins, "2026-12-01T09:00", ReminderColor.AMBER, 1, Recurrence.Rule(Frequency.DAILY), next = "2026-12-23T09:00"),
-        item(3, d.heat, "2026-11-25T18:00", ReminderColor.SKY, 2, Recurrence.Rule(Frequency.MONTHLY, season = Season(9, 4)), next = "2026-12-25T18:00"),
+        item(3, d.heat, "2026-11-25T18:00", ReminderColor.SKY, 2, Recurrence.Rule(Frequency.MONTHLY, season = Season(10, 4, 15, 30)), next = "2026-12-25T18:00"),
         item(4, d.internet, "2026-12-25T10:00", ReminderColor.MINT, 2, snoozed = "2026-12-25T19:00"),
         item(5, d.flowers, "2026-12-26T09:00", ReminderColor.LIME, 2, Recurrence.Rule(Frequency.WEEKLY, 2)),
         item(6, d.call, "2026-12-29T18:00", ReminderColor.INDIGO, 3, Recurrence.Rule(Frequency.WEEKLY, weekDays = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY))),
@@ -158,6 +165,25 @@ abstract class LocalizedScreens(private val d: Demo) {
 
     @Config(qualifiers = "+h1100dp")
     @Test fun season() { start(); openSeason(); shot("repeat") }
+
+    /** Крутим по-настоящему: конец месяца остаётся концом, лишнее число поджимается, границы не путаются. */
+    @Config(qualifiers = "+h1100dp")
+    @Test fun seasonPicking() {
+        var season by mutableStateOf(Season(9, 4))
+        rule.setContent { SticklyTheme(false) { SeasonPicker(season, { season = it }) } }
+        fun wheel(index: Int, value: Int) {
+            rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))[index].performSemanticsAction(SemanticsActions.SetProgress) { it(value.toFloat()) }
+            settle()
+        }
+        fun side(index: Int) { rule.onAllNodes(isSelectable())[index].performClick(); settle() }
+        settle(); assertEquals(Season(9, 4), season)
+        wheel(0, 30 - 1); assertEquals(Season(9, 4, 30, 30), season)
+        wheel(1, 2 - 1); assertEquals(Season(2, 4, 29, 30), season)
+        side(1); assertEquals(Season(2, 4, 29, 30), season)
+        wheel(1, 5 - 1); assertEquals(Season(2, 5, 29, 31), season)
+        wheel(0, 10 - 1); wheel(1, 6 - 1); assertEquals(Season(2, 6, 29, 10), season)
+        side(0); assertEquals(Season(2, 6, 29, 10), season)
+    }
 
     /** Самое тесное: узкий экран и крупный шрифт. */
     @Config(qualifiers = "+w360dp-h780dp")

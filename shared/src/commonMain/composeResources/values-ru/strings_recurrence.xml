@@ -39,5 +39,6 @@
     </string-array>
     <!-- «Каждый месяц, 25-го, с сентября по апрель» -->
     <string name="recur_season">с %1$s по %2$s</string>
+    <string name="recur_season_days">с %1$d %2$s по %3$d %4$s</string>
     <string name="recur_season_one">только %1$s</string>
 </resources>

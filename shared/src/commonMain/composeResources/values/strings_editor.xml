@@ -80,10 +80,12 @@
     <string name="editor_saved_date_year">Will be pinned on %1$d %2$s %3$d at %4$s</string>
     <string name="editor_failed">Something went wrong. Please try again</string>
 
-    <string name="editor_season">Which months</string>
+    <string name="editor_season">Time of year</string>
     <string name="editor_season_all">All year</string>
-    <string name="editor_season_part">Some months</string>
-    <string name="editor_season_empty">It would never repeat in these months. Change the months or the interval</string>
+    <string name="editor_season_part">Part of the year</string>
+    <string name="editor_season_empty">It would never repeat in this period. Change the dates or the interval</string>
     <string name="season_from">From</string>
     <string name="season_to">To</string>
+    <string name="season_day">Day</string>
+    <string name="season_month">Month</string>
 </resources>

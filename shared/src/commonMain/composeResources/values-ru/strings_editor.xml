@@ -77,11 +77,13 @@
     <string name="editor_saved_date_year">Повиснет %1$d %2$s %3$d в %4$s</string>
     <string name="editor_failed">Не получилось. Попробуйте ещё раз</string>
 
-    <!-- «Период года»: с какого месяца по какой повторять -->
-    <string name="editor_season">В какие месяцы</string>
+    <!-- «Период года»: с какого числа по какое повторять, каждый год -->
+    <string name="editor_season">Период года</string>
     <string name="editor_season_all">Весь год</string>
-    <string name="editor_season_part">Выбрать месяцы</string>
-    <string name="editor_season_empty">В эти месяцы повторов не будет. Измените месяцы или интервал</string>
-    <string name="season_from">С месяца</string>
-    <string name="season_to">По месяц</string>
+    <string name="editor_season_part">Часть года</string>
+    <string name="editor_season_empty">В этот период повторов не будет. Измените даты или интервал</string>
+    <string name="season_from">С</string>
+    <string name="season_to">По</string>
+    <string name="season_day">Число</string>
+    <string name="season_month">Месяц</string>
 </resources>

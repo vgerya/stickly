@@ -2,6 +2,7 @@ package com.stickly.core.model
 
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 
 enum class Frequency { DAILY, WEEKLY, MONTHLY, YEARLY }
 
@@ -20,10 +21,26 @@ sealed interface RecurrenceEnd {
     data class Count(val times: Int) : RecurrenceEnd
 }
 
-/** Часть года, включительно: «с сентября по апрель» — это 9..4, через Новый год. Месяцы 1..12. */
-data class Season(val from: Int, val to: Int) {
-    init { require(from in 1..12 && to in 1..12) }
-    operator fun contains(month: Int): Boolean = if (from <= to) month in from..to else month >= from || month <= to
+/**
+ * Часть года, включительно, каждый год: «с 15 октября по 10 апреля» — через Новый год. Месяцы 1..12.
+ * Без чисел — целые месяцы.
+ */
+data class Season(val from: Int, val to: Int, val fromDay: Int = 1, val toDay: Int = daysIn(to)) {
+    init { require(from in 1..12 && to in 1..12 && fromDay in 1..daysIn(from) && toDay in 1..daysIn(to)) }
+
+    val wholeMonths: Boolean get() = fromDay == 1 && toDay == daysIn(to)
+
+    operator fun contains(date: LocalDate): Boolean {
+        val day = date.month.number * 100 + date.day
+        val first = from * 100 + fromDay
+        val last = to * 100 + toDay
+        return if (first <= last) day in first..last else day >= first || day <= last
+    }
+
+    companion object {
+        /** В феврале 29: по 29 февраля — значит по его последний день в любом году. */
+        fun daysIn(month: Int): Int = when (month) { 2 -> 29; 4, 6, 9, 11 -> 30; else -> 31 }
+    }
 }
 
 sealed interface Recurrence {
@@ -35,7 +52,7 @@ sealed interface Recurrence {
         /** Только MONTHLY. */
         val monthlyMode: MonthlyMode = MonthlyMode.DayOfMonth,
         val end: RecurrenceEnd = RecurrenceEnd.Never,
-        /** Повторения вне этих месяцев пропускаются каждый год, шаг interval при этом не сбивается; null — весь год. */
+        /** Повторения вне этого периода пропускаются каждый год, шаг interval при этом не сбивается; null — весь год. */
         val season: Season? = null,
     ) : Recurrence
 

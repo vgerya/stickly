@@ -23,6 +23,7 @@ import com.stickly.res.recur_monthly
 import com.stickly.res.recur_nth_weekday
 import com.stickly.res.recur_on_weekdays
 import com.stickly.res.recur_season
+import com.stickly.res.recur_season_days
 import com.stickly.res.recur_season_one
 import com.stickly.res.recur_times
 import com.stickly.res.recur_until
@@ -112,6 +113,13 @@ private fun monthGenitive(date: LocalDate): String =
 @Composable
 private fun withSeason(text: String, season: Season?): String {
     if (season == null) return text
+    if (!season.wholeMonths) {
+        val names = stringArrayResource(Res.array.fmt_months_genitive)
+        val days = stringResource(
+            Res.string.recur_season_days, season.fromDay, names.getOrElse(season.from - 1) { "" }, season.toDay, names.getOrElse(season.to - 1) { "" },
+        )
+        return stringResource(Res.string.recur_joined, text, days)
+    }
     val plain = stringArrayResource(Res.array.fmt_months_plain)
     val to = plain.getOrElse(season.to - 1) { "" }
     val from = stringArrayResource(Res.array.fmt_months_genitive).getOrElse(season.from - 1) { "" }

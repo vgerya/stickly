@@ -53,7 +53,7 @@ class OccurrencePropertyTest {
             1 -> RecurrenceEnd.Until(start.plus(random.nextInt(0, 1500), DateTimeUnit.DAY))
             else -> RecurrenceEnd.Count(random.nextInt(1, 60))
         },
-        season = if (random.nextInt(3) > 0) null else Season(random.nextInt(1, 13), random.nextInt(1, 13)),
+        season = if (random.nextInt(3) > 0) null else season(random),
     )
 
     private fun naive(start: LocalDate, rule: Recurrence.Rule, horizon: LocalDate): List<LocalDate> {
@@ -65,17 +65,26 @@ class OccurrencePropertyTest {
         while (date <= horizon) {
             if (end is RecurrenceEnd.Until && date > end.date) break
             if (end is RecurrenceEnd.Count && result.size == end.times) break
-            if (rule.season?.let { inSeason(it, date.month.number) } != false && matches(start, rule, step, date, days)) result += date
+            if (rule.season?.let { inSeason(it, date) } != false && matches(start, rule, step, date, days)) result += date
             date = date.plus(1, DateTimeUnit.DAY)
             days++
         }
         return result
     }
 
-    /** По определению: идём от первого месяца по кругу, пока не встретим последний. */
-    private fun inSeason(season: Season, month: Int): Boolean {
-        var m = season.from
-        while (m != month) { if (m == season.to) return false; m = m % 12 + 1 }
+    private fun season(random: Random): Season {
+        val (from, to) = random.nextInt(1, 13) to random.nextInt(1, 13)
+        return if (random.nextBoolean()) Season(from, to)
+        else Season(from, to, random.nextInt(1, Season.daysIn(from) + 1), random.nextInt(1, Season.daysIn(to) + 1))
+    }
+
+    /** По определению: идём по дням високосного года от первой границы по кругу, пока не встретим последнюю. */
+    private fun inSeason(season: Season, date: LocalDate): Boolean {
+        var day = LocalDate(2024, season.from, season.fromDay)
+        while (day.month != date.month || day.day != date.day) {
+            if (day.month.number == season.to && day.day == season.toDay) return false
+            day = day.plus(1, DateTimeUnit.DAY).let { if (it.year == 2025) LocalDate(2024, 1, 1) else it }
+        }
         return true
     }
 

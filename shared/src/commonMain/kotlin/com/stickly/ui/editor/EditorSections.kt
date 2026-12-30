@@ -53,7 +53,6 @@ import com.stickly.core.model.Folder
 import com.stickly.core.model.MonthlyMode
 import com.stickly.core.model.Place
 import com.stickly.core.model.Reminder
-import com.stickly.core.model.Season
 import com.stickly.res.Res
 import com.stickly.res.action_restore
 import com.stickly.res.editor_all_day
@@ -120,8 +119,8 @@ import com.stickly.ui.components.Island
 import com.stickly.ui.components.IslandDivider
 import com.stickly.ui.components.LinkChip
 import com.stickly.ui.components.MonthGridStyle
-import com.stickly.ui.components.MonthRangePicker
 import com.stickly.ui.components.NumberStepper
+import com.stickly.ui.components.SeasonPicker
 import com.stickly.ui.components.SegmentedChoice
 import com.stickly.ui.components.SettingRow
 import com.stickly.ui.components.Stepper
@@ -428,7 +427,7 @@ private fun ChosenDates(form: EditorState, today: LocalDate, onChange: (EditorSt
     Hint(stringResource(Res.string.editor_dates_chosen, form.dates.size))
 }
 
-/** «С сентября по апрель», каждый год. */
+/** «С 15 октября по 10 апреля», каждый год. */
 @Composable
 private fun SeasonOptions(form: EditorState, onChange: (EditorState) -> Unit) {
     Text(
@@ -441,7 +440,7 @@ private fun SeasonOptions(form: EditorState, onChange: (EditorState) -> Unit) {
     )
     if (form.seasonal) Reveal {
         val season = form.seasonMonths
-        MonthRangePicker(season.from, season.to, { from, to -> onChange(form.copy(season = Season(from, to))) })
+        SeasonPicker(season, { onChange(form.copy(season = it)) })
         if (form.seasonEmpty) Hint(stringResource(Res.string.editor_season_empty), error = true)
     }
 }

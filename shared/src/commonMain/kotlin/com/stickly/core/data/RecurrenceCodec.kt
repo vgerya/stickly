@@ -28,7 +28,7 @@ object RecurrenceCodec {
             (recurrence.monthlyMode as? MonthlyMode.NthWeekday)?.let {
                 append(";m=").append(it.ordinal).append(':').append(it.dayOfWeek.isoDayNumber)
             }
-            recurrence.season?.let { append(";s=").append(it.from).append('-').append(it.to) }
+            recurrence.season?.let { append(";s=").append(if (it.wholeMonths) "${it.from}-${it.to}" else "${it.from}.${it.fromDay}-${it.to}.${it.toDay}") }
             when (val end = recurrence.end) {
                 RecurrenceEnd.Never -> Unit
                 is RecurrenceEnd.Until -> append(";e=until:").append(end.date)
@@ -68,10 +68,17 @@ object RecurrenceCodec {
         return if (ordinal == null || day == null) MonthlyMode.DayOfMonth else MonthlyMode.NthWeekday(ordinal, day)
     }
 
+    /** `9-4` — целые месяцы (так пишет 1.3.0), `10.15-4.10` — с числами. */
     private fun season(text: String): Season? {
-        val from = text.substringBefore('-').toIntOrNull()?.takeIf { it in 1..12 } ?: return null
-        val to = text.substringAfter('-', "").toIntOrNull()?.takeIf { it in 1..12 } ?: return null
-        return Season(from, to)
+        val (from, fromDay) = monthDay(text.substringBefore('-')) ?: return null
+        val (to, toDay) = monthDay(text.substringAfter('-', "")) ?: return null
+        return Season(from, to, fromDay ?: 1, toDay ?: Season.daysIn(to))
+    }
+
+    private fun monthDay(text: String): Pair<Int, Int?>? {
+        val month = text.substringBefore('.').toIntOrNull()?.takeIf { it in 1..12 } ?: return null
+        if ('.' !in text) return month to null
+        return month to (text.substringAfter('.').toIntOrNull()?.takeIf { it in 1..Season.daysIn(month) } ?: return null)
     }
 
     private fun end(text: String): RecurrenceEnd {

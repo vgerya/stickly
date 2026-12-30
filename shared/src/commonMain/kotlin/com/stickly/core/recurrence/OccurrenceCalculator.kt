@@ -78,6 +78,9 @@ private fun LocalDate.plusDays(days: Long): LocalDate = LocalDate.fromEpochDays(
 
 private fun LocalDate.minusDay(): LocalDate = plusDays(-1)
 
+/** Сто лет ежедневных повторений. */
+private const val MAX_SEARCH = 36_600
+
 /** Повторения в сезоне считаются перебором; больше редактор задать не даёт. */
 private const val MAX_SEASONAL = 10_000L
 
@@ -91,11 +94,10 @@ private class Periods(private val start: LocalDate, private val rule: Recurrence
 
     private val season = rule.season
 
-    /** «Раз в полгода» может вечно промахиваться мимо сезона: месяцы идут по кругу, поэтому хватает двенадцати шагов. */
-    private val possible: Boolean = season == null || when (rule.frequency) {
-        Frequency.DAILY, Frequency.WEEKLY -> true
-        Frequency.MONTHLY -> (0L..11L).any { (start.monthIndex + it * (interval % 12)).mod(12L).toInt() + 1 in season }
-        Frequency.YEARLY -> start.month.number in season
+    /** «Раз в полгода» или «25-го с 1 по 20 сентября» может не попасть в сезон никогда; за сто лет повторится любой узор дат. */
+    private val possible: Boolean = season == null || (start.year + 100).let { limit ->
+        generateSequence(0L) { it + 1 }.map(::dates).takeWhile { it != null && (it.isEmpty() || it.first().year <= limit) }
+            .take(MAX_SEARCH).any { !it.isNullOrEmpty() }
     }
 
     /** Номер периода, в который попадает [date] (или последнего начавшегося до неё). [date] >= start. */
@@ -119,7 +121,7 @@ private class Periods(private val start: LocalDate, private val rule: Recurrence
                     ?.let { clamped(it.toInt(), start.month.number, start.day) },
             )
         }
-        return if (all.isEmpty()) null else all.filter { it >= start && (season == null || it.month.number in season) }
+        return if (all.isEmpty()) null else all.filter { it >= start && (season == null || it in season) }
     }
 
     /** Дата, после которой повторений нет. Для Count — ровно дата N-го реального повторения. */

@@ -23,7 +23,7 @@
 > • On chosen weekdays, on the second Tuesday, on the last Friday.
 > • On any set of dates you pick.
 > • Until a date, or a set number of times.
-> • Only in the months you need: meter readings from September to April, watering from May to August.
+> • Only in the part of the year you need, to the exact day: meter readings from September to April, watering from May to August.
 >
 > LIST AND CALENDAR
 > • What’s waiting for you now comes first, then what’s next.

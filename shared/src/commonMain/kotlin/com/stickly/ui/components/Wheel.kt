@@ -8,16 +8,21 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,11 +31,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -46,6 +53,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -63,9 +71,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stickly.core.model.Season
 import com.stickly.res.Res
+import com.stickly.res.fmt_months_genitive
 import com.stickly.res.fmt_months_title
+import com.stickly.res.recur_day_month
+import com.stickly.res.season_day
 import com.stickly.res.season_from
+import com.stickly.res.season_month
 import com.stickly.res.season_to
 import com.stickly.res.time_range_hint
 import com.stickly.res.wheel_hours
@@ -120,32 +133,73 @@ fun TimeWheelPicker(time: LocalTime, onTimeChange: (LocalTime) -> Unit, modifier
     }
 }
 
-/** Два месяца, 1..12: с какого и по какой. [to] может быть раньше [from] — период через Новый год. */
+/**
+ * Период года: сверху «С» и «По», под ними число и месяц той границы, что выбрана.
+ * Пока числа не трогали, период состоит из целых месяцев.
+ */
 @Composable
-fun MonthRangePicker(from: Int, to: Int, onChange: (from: Int, to: Int) -> Unit, modifier: Modifier = Modifier) {
+fun SeasonPicker(season: Season, onChange: (Season) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    var editEnd by rememberSaveable { mutableStateOf(false) }
+    val current by rememberUpdatedState(season)
     val names = stringArrayResource(Res.array.fmt_months_title)
-    val style = MaterialTheme.typography.titleLarge
-    val itemHeight = with(LocalDensity.current) { maxOf(48.dp, style.lineHeight.toDp()) }
-    val first by rememberUpdatedState(from)
-    val last by rememberUpdatedState(to)
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(true, false).forEach { start ->
-            val label = stringResource(if (start) Res.string.season_from else Res.string.season_to)
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.fillMaxWidth().height(itemHeight).clip(SticklyShapes.fab).background(SticklyTheme.colors.inset))
+    val genitive = stringArrayResource(Res.array.fmt_months_genitive)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(false, true).forEach { end ->
+                val active = end == editEnd
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(SticklyShapes.fab)
+                        .background(if (active) scheme.primaryContainer else SticklyTheme.colors.inset)
+                        .selectable(active, role = Role.RadioButton) { editEnd = end }
+                        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        stringResource(if (end) Res.string.season_to else Res.string.season_from), style = MaterialTheme.typography.labelMedium,
+                        color = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    )
+                    val (day, month) = if (end) season.toDay to season.to else season.fromDay to season.from
+                    Text(
+                        stringResource(Res.string.recur_day_month, day, genitive.getOrElse(month - 1) { "" }), style = MaterialTheme.typography.titleMedium,
+                        color = if (active) scheme.onPrimaryContainer else scheme.onSurface,
+                    )
+                }
+            }
+        }
+        val style = MaterialTheme.typography.titleLarge
+        val itemHeight = with(LocalDensity.current) { maxOf(48.dp, style.lineHeight.toDp()) }
+        val month = if (editEnd) season.to else season.from
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(itemHeight).clip(SticklyShapes.fab).background(SticklyTheme.colors.inset))
+            Row(Modifier.fillMaxWidth()) {
+                // Другая граница или другая длина месяца — другое колесо: старое не должно докрутиться в чужое значение.
+                key(editEnd, Season.daysIn(month)) {
                     WheelPicker(
-                        count = 12, selected = (if (start) from else to) - 1,
-                        onSelect = { if (start) onChange(it + 1, last) else onChange(first, it + 1) },
-                        label = { names.getOrElse(it) { "" } }, contentDescription = label,
-                        modifier = Modifier.fillMaxWidth(), itemHeight = itemHeight, textStyle = style,
+                        count = Season.daysIn(month), selected = (if (editEnd) season.toDay else season.fromDay) - 1,
+                        onSelect = { onChange(if (editEnd) current.copy(toDay = it + 1) else current.copy(fromDay = it + 1)) },
+                        label = { (it + 1).toString() }, contentDescription = stringResource(Res.string.season_day),
+                        modifier = Modifier.weight(1f), itemHeight = itemHeight, textStyle = style,
+                    )
+                }
+                key(editEnd) {
+                    WheelPicker(
+                        count = 12, selected = month - 1,
+                        onSelect = { onChange(if (editEnd) current.endingIn(it + 1) else current.startingIn(it + 1)) },
+                        label = { names.getOrElse(it) { "" } }, contentDescription = stringResource(Res.string.season_month),
+                        modifier = Modifier.weight(2f), itemHeight = itemHeight, textStyle = style,
                     )
                 }
             }
         }
     }
 }
+
+private fun Season.startingIn(month: Int) = copy(from = month, fromDay = fromDay.coerceAtMost(Season.daysIn(month)))
+
+/** Конец месяца остаётся концом месяца: с 30 апреля на май — 31-е. */
+private fun Season.endingIn(month: Int) =
+    copy(to = month, toDay = Season.daysIn(month).let { if (toDay == Season.daysIn(to)) it else toDay.coerceAtMost(it) })
 
 private enum class TimePart { HOUR, MINUTE }
 
