@@ -26,7 +26,7 @@
     <string name="place_not_allowed">Without “Allow all the time” location access it will only be pinned on time</string>
     <string name="place_allow">Allow</string>
     <string name="place_access_title">Background location</string>
-    <string name="place_access_text">Stickly collects location data to pin a reminder when you arrive at or leave the place you chose, even when the app is closed or not in use. Coordinates are not stored or sent anywhere.\n\nOn the next screen choose “Allow all the time” and precise location.</string>
+    <string name="place_access_text">Stickly collects location data to pin a reminder when you arrive at or leave the place you chose, even when the app is closed or not in use. Google Play services on your phone watch the place; Stickly only learns that you arrived or left and sends this nowhere.\n\nOn the next screen choose “Allow all the time” and precise location.</string>
     <string name="place_access_continue">Continue</string>
     <string name="place_access_later">Not now</string>
     <string name="place_text_arrive">When I arrive: %1$s</string>

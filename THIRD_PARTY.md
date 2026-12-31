@@ -12,6 +12,8 @@
 
 Под лицензией MIT: MapLibre Java (GeoJSON, Turf).
 
+Сервисы Google Play (play-services-location, слежение за местом): [Android SDK License](https://developer.android.com/studio/terms.html).
+
 ### MapLibre Native и жесты карты
 
 ```
